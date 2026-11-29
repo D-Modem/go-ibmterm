@@ -3,9 +3,12 @@
 # with the race detector; on the current one also gofmt, go.mod and go.sum
 # tidy, and tools/apiref (its own module) built and vetted.
 #
-# bbs: bbs's main built, vetted and tested against this checkout of
-# go3270 (go mod edit -replace): bbs's 3270 server is built on it, so a
-# change here that breaks bbs fails here, not after bbs next updates.
+# bbs: bbs built, vetted and tested against this checkout of go-ibmterm
+# (go mod edit -replace): the block-mode server of bbs is built on it, so a
+# change here that breaks bbs fails here, not after bbs next updates.  A
+# pull request uses the bbs branch with the same name, if there is one,
+# else bbs's main.  If that bbs does not use go-ibmterm yet (it uses the
+# old go3270 module), the job stops with a notice.
 #
 # A change to docs alone runs nothing: the Markdown, docs/, the site's
 # files (pages.yml builds them).  (paths, not paths-ignore, so that a
@@ -98,32 +101,56 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          path: go3270
+          path: go-ibmterm
 
       - uses: actions/checkout@v6
         with:
           repository: D-Modem/bbs
           path: bbs
 
+      - name: bbs branch of this pull request
+        if: github.event_name == 'pull_request'
+        working-directory: bbs
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if git fetch --depth 1 origin "$BRANCH" 2>/dev/null; then
+            git checkout FETCH_HEAD
+          fi
+
+      - name: Does bbs use go-ibmterm
+        id: uses
+        working-directory: bbs
+        run: |
+          if grep -q 'github.com/D-Modem/go-ibmterm' go.mod; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::bbs does not use go-ibmterm yet: no bbs build"
+          fi
+
       - uses: actions/setup-go@v7
         with:
           go-version-file: bbs/go.mod
           cache-dependency-path: bbs/go.sum
 
-      - name: bbs against this go3270
+      - name: bbs against this go-ibmterm
+        if: steps.uses.outputs.yes == 'true'
         working-directory: bbs
         run: |
-          go mod edit -replace github.com/D-Modem/go3270=../go3270
+          go mod edit -replace github.com/D-Modem/go-ibmterm=../go-ibmterm
           go mod tidy
 
       - name: Build
+        if: steps.uses.outputs.yes == 'true'
         working-directory: bbs
         run: go build ./...
 
       - name: go vet
+        if: steps.uses.outputs.yes == 'true'
         working-directory: bbs
         run: go vet ./...
 
       - name: Tests
+        if: steps.uses.outputs.yes == 'true'
         working-directory: bbs
         run: go test ./...

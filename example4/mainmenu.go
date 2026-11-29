@@ -5,7 +5,7 @@
 // the AGPL-3.0-only (LICENSE).
 
 // This example demonstrates using the RunTransactions() approach to
-// structuring a go3270 application.
+// structuring a go-ibmterm application.
 
 // This file contains the main menu and the example placeholder features
 // of the application.
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
 )
 
 const mainmenuOption = "option"
@@ -27,46 +27,46 @@ const mainmenuTime = "time"
 const mainmenuUsers = "users"
 const mainmenuError = "errormsg"
 
-var mainmenuScreen = go3270.Screen{
+var mainmenuScreen = ibmterm.Screen{
 	{Row: 0, Col: 31, Intense: true, Content: "Main Menu"},
 
 	// Option
-	{Row: 1, Col: 0, Content: "Option ===>", Color: go3270.Green},
+	{Row: 1, Col: 0, Content: "Option ===>", Color: ibmterm.Green},
 	{Row: 1, Col: 12, Name: mainmenuOption, Write: true,
-		Highlighting: go3270.Underscore, Color: go3270.Turquoise},
+		Highlighting: ibmterm.Underscore, Color: ibmterm.Turquoise},
 	{Row: 1, Col: 79, Autoskip: true}, // field "stop" character
 
 	// Info
-	{Row: 3, Col: 57, Content: "User ID . :", Color: go3270.Green},
-	{Row: 3, Col: 69, Name: mainmenuUsername, Color: go3270.Turquoise},
-	{Row: 4, Col: 57, Content: "Time. . . :", Color: go3270.Green},
-	{Row: 4, Col: 69, Name: mainmenuTime, Color: go3270.Turquoise},
-	{Row: 5, Col: 57, Content: "Users . . :", Color: go3270.Green},
-	{Row: 5, Col: 69, Name: mainmenuUsers, Color: go3270.Turquoise},
+	{Row: 3, Col: 57, Content: "User ID . :", Color: ibmterm.Green},
+	{Row: 3, Col: 69, Name: mainmenuUsername, Color: ibmterm.Turquoise},
+	{Row: 4, Col: 57, Content: "Time. . . :", Color: ibmterm.Green},
+	{Row: 4, Col: 69, Name: mainmenuTime, Color: ibmterm.Turquoise},
+	{Row: 5, Col: 57, Content: "Users . . :", Color: ibmterm.Green},
+	{Row: 5, Col: 69, Name: mainmenuUsers, Color: ibmterm.Turquoise},
 
 	// Options
-	{Row: 3, Col: 0, Content: "1", Color: go3270.White},
+	{Row: 3, Col: 0, Content: "1", Color: ibmterm.White},
 	{Row: 3, Col: 3, Content: "Feature 1",
-		Color: go3270.Turquoise, Intense: true},
-	{Row: 3, Col: 17, Content: "A very cool feature", Color: go3270.Green},
+		Color: ibmterm.Turquoise, Intense: true},
+	{Row: 3, Col: 17, Content: "A very cool feature", Color: ibmterm.Green},
 
-	{Row: 4, Col: 0, Content: "2", Color: go3270.White},
+	{Row: 4, Col: 0, Content: "2", Color: ibmterm.White},
 	{Row: 4, Col: 3, Content: "Feature 2",
-		Color: go3270.Turquoise, Intense: true},
-	{Row: 4, Col: 17, Content: "Another neat feature", Color: go3270.Green},
+		Color: ibmterm.Turquoise, Intense: true},
+	{Row: 4, Col: 17, Content: "Another neat feature", Color: ibmterm.Green},
 
-	{Row: 5, Col: 0, Content: "3", Color: go3270.White},
+	{Row: 5, Col: 0, Content: "3", Color: ibmterm.White},
 	{Row: 5, Col: 3, Content: "Feature 3",
-		Color: go3270.Turquoise, Intense: true},
+		Color: ibmterm.Turquoise, Intense: true},
 	{Row: 5, Col: 17, Content: "This one's a boring feature",
-		Color: go3270.Green},
+		Color: ibmterm.Green},
 
-	{Row: 7, Col: 5, Content: "Enter", Color: go3270.Green},
-	{Row: 7, Col: 11, Content: "X", Color: go3270.Turquoise, Intense: true},
-	{Row: 7, Col: 13, Content: "to log off and exit.", Color: go3270.Green},
+	{Row: 7, Col: 5, Content: "Enter", Color: ibmterm.Green},
+	{Row: 7, Col: 11, Content: "X", Color: ibmterm.Turquoise, Intense: true},
+	{Row: 7, Col: 13, Content: "to log off and exit.", Color: ibmterm.Green},
 
 	// Error message
-	{Row: 21, Col: 0, Name: mainmenuError, Color: go3270.Red, Intense: true},
+	{Row: 21, Col: 0, Name: mainmenuError, Color: ibmterm.Red, Intense: true},
 
 	// Key legend
 	{Row: 23, Col: 1, Content: "F1=Help"},
@@ -81,8 +81,8 @@ type mainmenuData struct {
 
 // mainmenu transaction accepts a mainmenuData struct as the data if the
 // option field or error message should be populated.
-func (sess *session) mainmenu(conn net.Conn, devinfo go3270.DevInfo, data any) (
-	go3270.Tx, any, error) {
+func (sess *session) mainmenu(conn net.Conn, devinfo ibmterm.Terminal, data any) (
+	ibmterm.Tx, any, error) {
 
 	fieldValues := make(map[string]string)
 
@@ -97,32 +97,32 @@ func (sess *session) mainmenu(conn net.Conn, devinfo go3270.DevInfo, data any) (
 	fieldValues[mainmenuTime] = time.Now().UTC().Format("15:04:05")
 	fieldValues[mainmenuUsers] = strconv.Itoa(sess.g.usercount)
 
-	resp, err := go3270.HandleScreen(
-		mainmenuScreen,                // the screen to display
-		nil,                           // (no) rules to enforce
-		fieldValues,                   // pre-populated values in fields
-		[]go3270.AID{go3270.AIDEnter}, // keys we accept -- validating
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
-			go3270.AIDPF5,
+	resp, err := ibmterm.HandleScreen(
+		mainmenuScreen,                  // the screen to display
+		nil,                             // (no) rules to enforce
+		fieldValues,                     // pre-populated values in fields
+		[]ibmterm.Key{ibmterm.KeyEnter}, // keys we accept -- validating
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
+			ibmterm.KeyF5,
 		},
 		mainmenuError, // name of field to put error messages in
 		1, 13,         // cursor coordinates
 		conn,
-		devinfo.Codepage())
+		devinfo)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDPF1:
+	switch resp.Key {
+	case ibmterm.KeyF1:
 		// Display help, then return to this transaction
 		return help(sess.mainmenu), nil, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// Exit
 		return nil, nil, nil
-	case go3270.AIDPF5:
+	case ibmterm.KeyF5:
 		// Refresh
 		return sess.mainmenu, nil, nil
 	}
@@ -156,26 +156,26 @@ func (sess *session) mainmenu(conn net.Conn, devinfo go3270.DevInfo, data any) (
 
 const featureMessage = "message"
 
-var exampleScreen = go3270.Screen{
+var exampleScreen = ibmterm.Screen{
 	{Row: 0, Col: 30, Intense: true, Content: "Application Feature"},
 
 	// Info -- replicate the data shown on the main menu
-	{Row: 3, Col: 57, Content: "User ID . :", Color: go3270.Green},
-	{Row: 3, Col: 69, Name: mainmenuUsername, Color: go3270.Turquoise},
-	{Row: 4, Col: 57, Content: "Time. . . :", Color: go3270.Green},
-	{Row: 4, Col: 69, Name: mainmenuTime, Color: go3270.Turquoise},
-	{Row: 5, Col: 57, Content: "Users . . :", Color: go3270.Green},
-	{Row: 5, Col: 69, Name: mainmenuUsers, Color: go3270.Turquoise},
+	{Row: 3, Col: 57, Content: "User ID . :", Color: ibmterm.Green},
+	{Row: 3, Col: 69, Name: mainmenuUsername, Color: ibmterm.Turquoise},
+	{Row: 4, Col: 57, Content: "Time. . . :", Color: ibmterm.Green},
+	{Row: 4, Col: 69, Name: mainmenuTime, Color: ibmterm.Turquoise},
+	{Row: 5, Col: 57, Content: "Users . . :", Color: ibmterm.Green},
+	{Row: 5, Col: 69, Name: mainmenuUsers, Color: ibmterm.Turquoise},
 
 	// Feature-specific message
 	{Row: 12, Col: 0, Name: featureMessage},
 
 	{Row: 14, Col: 0, Content: "Press"},
-	{Row: 14, Col: 6, Content: "PF3", Intense: true, Color: go3270.White},
+	{Row: 14, Col: 6, Content: "PF3", Intense: true, Color: ibmterm.White},
 	{Row: 14, Col: 10, Content: "to return to the main menu."},
 
 	// Error message
-	{Row: 21, Col: 0, Name: mainmenuError, Color: go3270.Red, Intense: true},
+	{Row: 21, Col: 0, Name: mainmenuError, Color: ibmterm.Red, Intense: true},
 
 	// Key legend
 	{Row: 23, Col: 1, Content: "F1=Help"},
@@ -186,8 +186,8 @@ var exampleScreen = go3270.Screen{
 // exampleFeature is a transaction that will act as a placeholder for real
 // application functionality. It accepts a string in the data which will
 // be displayed on the panel.
-func (sess *session) exampleFeature(conn net.Conn, devinfo go3270.DevInfo,
-	data any) (go3270.Tx, any, error) {
+func (sess *session) exampleFeature(conn net.Conn, devinfo ibmterm.Terminal,
+	data any) (ibmterm.Tx, any, error) {
 
 	fieldValues := make(map[string]string)
 
@@ -201,32 +201,32 @@ func (sess *session) exampleFeature(conn net.Conn, devinfo go3270.DevInfo,
 	fieldValues[mainmenuTime] = time.Now().UTC().Format("15:04:05")
 	fieldValues[mainmenuUsers] = strconv.Itoa(sess.g.usercount)
 
-	resp, err := go3270.HandleScreen(
+	resp, err := ibmterm.HandleScreen(
 		exampleScreen, // the screen to display
 		nil,           // (no) rules to enforce
 		fieldValues,   // pre-populated values in fields
 		nil,           // keys we accept -- validating
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
-			go3270.AIDPF5,
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
+			ibmterm.KeyF5,
 		},
 		mainmenuError, // name of field to put error messages in
 		23, 79,        // cursor coordinates
 		conn,
-		devinfo.Codepage())
+		devinfo)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDPF1:
+	switch resp.Key {
+	case ibmterm.KeyF1:
 		// Display help, then return to this transaction
 		return help(sess.exampleFeature), data, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// Exit
 		return sess.mainmenu, nil, nil
-	case go3270.AIDPF5:
+	case ibmterm.KeyF5:
 		// Refresh
 		return sess.exampleFeature, data, nil
 	}

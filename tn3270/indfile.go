@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 D-Modem Authors
 
-package go3270
+package tn3270
 
 // IND$FILE file transfer, the host's side, in DFT mode (Distributed
 // Function Terminal: Data Transfer structured fields, ID 0xD0).

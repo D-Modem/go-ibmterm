@@ -9,11 +9,11 @@ import (
 	"os"
 	"testing"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm/tn3270"
 )
 
 // pcomm is part of IBM Personal Communications' palette.
-var pcomm = palette{colors: go3270.Palette{0: {0, 0, 0, 255}, 2: {255, 0, 0, 255}, 7: {255, 255, 255, 255},
+var pcomm = palette{colors: tn3270.Palette{0: {0, 0, 0, 255}, 2: {255, 0, 0, 255}, 7: {255, 255, 255, 255},
 	10: {255, 160, 0, 255}, 15: {96, 96, 96, 255}}}
 
 // TestQuantize: scaled, each pel in one bitmap at most, gray to gray.

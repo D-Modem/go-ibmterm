@@ -14,19 +14,20 @@ import (
 	"net"
 	"time"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
+	"github.com/D-Modem/go-ibmterm/tn3270"
 )
 
-var screen = go3270.Screen{
+var screen = ibmterm.Screen{
 	{Row: 0, Col: 35, Intense: true, Content: "3270 Clock"},
-	{Row: 1, Col: 0, Color: go3270.White,
+	{Row: 1, Col: 0, Color: ibmterm.White,
 		Content: "------------------------------------------------------------------------------"},
-	{Row: 5, Col: 5, Color: go3270.Turquoise, Content: "The current UTC time is:"},
-	{Row: 5, Col: 30, Color: go3270.Yellow, Intense: true, Content: "XX:XX:XX"},
+	{Row: 5, Col: 5, Color: ibmterm.Turquoise, Content: "The current UTC time is:"},
+	{Row: 5, Col: 30, Color: ibmterm.Yellow, Intense: true, Content: "XX:XX:XX"},
 	{Row: 22, Col: 0, Content: "PF3 Exit"},
 }
 
-var refresh = go3270.Screen{
+var refresh = ibmterm.Screen{
 	screen[3], // Copy the time field that we want to update
 }
 
@@ -52,7 +53,7 @@ func handle(conn net.Conn) {
 	defer conn.Close()
 
 	// Always begin new connection by negotiating the telnet options
-	devinfo, err := go3270.NegotiateTelnet(conn)
+	devinfo, err := tn3270.NegotiateTelnet(conn)
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -70,8 +71,9 @@ func handle(conn net.Conn) {
 			// Loop forever, sending the background screen until user exits.
 			for {
 				screen[3].Content = time.Now().UTC().Format("15:04:05")
-				response, err := go3270.ShowScreenOpts(screen, nil, conn,
-					go3270.ScreenOpts{
+				response, err := ibmterm.ShowScreenOpts(screen, nil, conn,
+					ibmterm.ScreenOpts{
+						Terminal:  devinfo,
 						CursorRow: 23,
 						CursorCol: 0,
 						Codepage:  devinfo.Codepage(),
@@ -82,7 +84,7 @@ func handle(conn net.Conn) {
 					return
 				}
 
-				if response.AID == go3270.AIDPF3 {
+				if response.Key == ibmterm.KeyF3 {
 					// User wants to quit.
 					done <- true
 					return
@@ -105,8 +107,9 @@ func handle(conn net.Conn) {
 		case <-ticker.C:
 			// Send the updated time, without clearing the screen
 			refresh[0].Content = time.Now().UTC().Format("15:04:05")
-			_, err := go3270.ShowScreenOpts(refresh, nil, conn,
-				go3270.ScreenOpts{
+			_, err := ibmterm.ShowScreenOpts(refresh, nil, conn,
+				ibmterm.ScreenOpts{
+					Terminal:   devinfo,
 					NoClear:    true,
 					NoResponse: true,
 					Codepage:   devinfo.Codepage(),

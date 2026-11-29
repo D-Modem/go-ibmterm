@@ -1,9 +1,9 @@
 # Graphics, query replies and IND$FILE
 
-This page tells what this fork adds to [racingmars/go3270](https://github.com/racingmars/go3270).
+This page tells what the `tn3270` package adds to [racingmars/go3270](https://github.com/racingmars/go3270). These features are for a 3270 only. A 5250 does not have them.
 
 This fork keeps each query reply that the client sends during
-`NegotiateTelnet()`. It also adds 3270 graphics:
+`tn3270.NegotiateTelnet()`. It also adds 3270 graphics:
 
  * `DevInfo.QueryReply(qcode)` and `DevInfo.QueryCodes()` return the raw
    query replies. `DevInfo.CellSize()` is the character cell in pels.
@@ -81,7 +81,7 @@ nothing, start with a trace from it.
 Fixes:
 
  * A query reply that is too short (length 0 to 3) does not cause a panic
-   in `NegotiateTelnet()` now.
+   in `tn3270.NegotiateTelnet()` now.
  * The query replies that a client can send are limited to 16 KB.
  * The library telnet-escapes encoded field text.
 

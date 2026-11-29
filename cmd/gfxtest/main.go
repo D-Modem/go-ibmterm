@@ -33,7 +33,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
+	"github.com/D-Modem/go-ibmterm/tn3270"
 )
 
 var (
@@ -91,7 +92,7 @@ type settings struct {
 
 type sess struct {
 	c        *traceConn
-	dev      go3270.DevInfo
+	dev      tn3270.DevInfo
 	rows     int
 	cols     int
 	cellW    int
@@ -109,13 +110,13 @@ type sess struct {
 func session(c *traceConn) {
 	defer c.Close()
 	logger.Printf("#%d connected from %s", c.id, c.RemoteAddr())
-	dev, err := go3270.NegotiateTelnet(c)
+	dev, err := tn3270.NegotiateTelnet(c)
 	if err != nil {
 		logger.Printf("#%d negotiation: %v", c.id, err)
 		return
 	}
 	s := &sess{c: c, dev: dev, set: settings{origin: "C", row: 4, col: 2, size: "M", mix: "X", order: "A"}}
-	s.rows, s.cols = dev.AltDimensions()
+	s.rows, s.cols = dev.Size()
 	if s.rows == 0 {
 		s.rows, s.cols = 24, 80
 	}
@@ -139,20 +140,20 @@ func session(c *traceConn) {
 
 // opts is the screen options for the terminal: its alternate screen and code
 // page.
-func (s *sess) opts() go3270.ScreenOpts {
-	return go3270.ScreenOpts{AltScreen: s.dev, Codepage: s.dev.Codepage()}
+func (s *sess) opts() ibmterm.ScreenOpts {
+	return ibmterm.ScreenOpts{Terminal: s.dev, Codepage: s.dev.Codepage()}
 }
 
 // text is a protected field: t at row, col in color.
-func text(row, col int, t string, color go3270.Color) go3270.Field {
-	return go3270.Field{Row: row, Col: col, Content: t, Color: color}
+func text(row, col int, t string, color ibmterm.Color) ibmterm.Field {
+	return ibmterm.Field{Row: row, Col: col, Content: t, Color: color}
 }
 
 // input is an underscored input field, name, width wide at row, col, and the
 // autoskip field that ends it.
-func input(row, col, width int, name string) []go3270.Field {
-	return []go3270.Field{
-		{Row: row, Col: col, Write: true, Name: name, Color: go3270.Green, Highlighting: go3270.Underscore},
+func input(row, col, width int, name string) []ibmterm.Field {
+	return []ibmterm.Field{
+		{Row: row, Col: col, Write: true, Name: name, Color: ibmterm.Green, Highlighting: ibmterm.Underscore},
 		{Row: row, Col: col + width + 1, Autoskip: true},
 	}
 }
@@ -176,28 +177,28 @@ func (s *sess) menu() error {
 			psets = fmt.Sprintf("%d loadable (%s)", len(l), strings.Join(l, ", "))
 		}
 	}
-	scr := go3270.Screen{
-		text(0, 1, "gfxtest: 3270 vector bitmaps", go3270.Turquoise),
+	scr := ibmterm.Screen{
+		text(0, 1, "gfxtest: 3270 vector bitmaps", ibmterm.Turquoise),
 		text(1, 1, fmt.Sprintf("Terminal %s  %dx%d  cell %dx%d pels  GE %v", d.TerminalType(), s.cols, s.rows,
-			s.cellW, s.cellH, d.SupportsGE()), go3270.White),
+			s.cellW, s.cellH, d.SupportsGE()), ibmterm.White),
 		text(2, 1, trunc(fmt.Sprintf("Vector graphics (B0, or in the Summary): %v   Programmed symbols: %s",
-			d.SupportsVectorGraphics(), psets), s.cols-2), go3270.White),
-		text(3, 1, "Query replies: "+trunc(qcodes(d), s.cols-17), go3270.Blue),
-		text(5, 1, "1 Test pattern, one plane    2 Color bars, 3 planes    3 Color bars, 7 bitmaps", go3270.Green),
-		text(6, 1, "4 Corner markers (origin)    5 Image file    9 Ask for the replies not sent", go3270.Green),
-		text(7, 1, "6 Erase/Reset (clears graphics)   7 Send the hex below   8 Query replies, hex", go3270.Green),
-		text(9, 1, "Origin", go3270.Turquoise), text(9, 26, "C middle, B bottom left (y up both)", go3270.Blue),
-		text(10, 1, "At row, col", go3270.Turquoise), text(10, 30, "the picture's top left, in character cells", go3270.Blue),
-		text(11, 1, "Size", go3270.Turquoise), text(11, 26, "S small, M medium, L to the screen's edge", go3270.Blue),
-		text(12, 1, "Mix", go3270.Turquoise), text(12, 26, "X exclusive or (planes make 8 colors), O overpaint", go3270.Blue),
-		text(13, 1, "Graphics", go3270.Turquoise), text(13, 26, "A after the screen, B before it (then no erase)", go3270.Blue),
-		text(14, 1, "Erase/Reset first", go3270.Turquoise), text(14, 26, "Y or N", go3270.Blue),
-		text(16, 1, "Hex: structured fields from the SFID on, without length; several split by /", go3270.Turquoise),
-		text(s.rows-3, 1, "Choice ===>", go3270.White),
-		text(s.rows-1, 1, "Enter=run  PF3=quit   Every byte both ways is in the log", go3270.Blue),
+			d.SupportsVectorGraphics(), psets), s.cols-2), ibmterm.White),
+		text(3, 1, "Query replies: "+trunc(qcodes(d), s.cols-17), ibmterm.Blue),
+		text(5, 1, "1 Test pattern, one plane    2 Color bars, 3 planes    3 Color bars, 7 bitmaps", ibmterm.Green),
+		text(6, 1, "4 Corner markers (origin)    5 Image file    9 Ask for the replies not sent", ibmterm.Green),
+		text(7, 1, "6 Erase/Reset (clears graphics)   7 Send the hex below   8 Query replies, hex", ibmterm.Green),
+		text(9, 1, "Origin", ibmterm.Turquoise), text(9, 26, "C middle, B bottom left (y up both)", ibmterm.Blue),
+		text(10, 1, "At row, col", ibmterm.Turquoise), text(10, 30, "the picture's top left, in character cells", ibmterm.Blue),
+		text(11, 1, "Size", ibmterm.Turquoise), text(11, 26, "S small, M medium, L to the screen's edge", ibmterm.Blue),
+		text(12, 1, "Mix", ibmterm.Turquoise), text(12, 26, "X exclusive or (planes make 8 colors), O overpaint", ibmterm.Blue),
+		text(13, 1, "Graphics", ibmterm.Turquoise), text(13, 26, "A after the screen, B before it (then no erase)", ibmterm.Blue),
+		text(14, 1, "Erase/Reset first", ibmterm.Turquoise), text(14, 26, "Y or N", ibmterm.Blue),
+		text(16, 1, "Hex: structured fields from the SFID on, without length; several split by /", ibmterm.Turquoise),
+		text(s.rows-3, 1, "Choice ===>", ibmterm.White),
+		text(s.rows-1, 1, "Enter=run  PF3=quit   Every byte both ways is in the log", ibmterm.Blue),
 	}
 	if s.msg != "" {
-		scr = append(scr, text(s.rows-2, 1, trunc(s.msg, s.cols-2), go3270.Yellow))
+		scr = append(scr, text(s.rows-2, 1, trunc(s.msg, s.cols-2), ibmterm.Yellow))
 	}
 	scr = append(scr, input(s.rows-3, 13, 2, "choice")...)
 	scr = append(scr, input(9, 20, 1, "origin")...)
@@ -208,18 +209,18 @@ func (s *sess) menu() error {
 	scr = append(scr, input(13, 20, 1, "order")...)
 	scr = append(scr, input(14, 20, 1, "erase")...)
 	// the hex: three rows, one field
-	scr = append(scr, go3270.Field{Row: 17, Col: 0, Write: true, Name: "hex", Color: go3270.Green,
-		Highlighting: go3270.Underscore}, go3270.Field{Row: 20, Col: 0, Autoskip: true})
+	scr = append(scr, ibmterm.Field{Row: 17, Col: 0, Write: true, Name: "hex", Color: ibmterm.Green,
+		Highlighting: ibmterm.Underscore}, ibmterm.Field{Row: 20, Col: 0, Autoskip: true})
 	vals := map[string]string{"origin": s.set.origin, "row": strconv.Itoa(s.set.row), "col": strconv.Itoa(s.set.col),
 		"size": s.set.size, "mix": s.set.mix, "order": s.set.order, "erase": yn(s.set.erase), "choice": s.lastTest, "hex": s.hex}
 	o := s.opts()
 	o.CursorRow, o.CursorCol = s.rows-3, 14
-	resp, err := go3270.ShowScreenOpts(scr, vals, s.c, o)
+	resp, err := ibmterm.ShowScreenOpts(scr, vals, s.c, o)
 	if err != nil {
 		return err
 	}
 	s.msg = ""
-	if resp.AID == go3270.AIDPF3 {
+	if resp.Key == ibmterm.KeyF3 {
 		return io.EOF
 	}
 	v := func(k string) string { return strings.ToUpper(strings.TrimSpace(strings.Trim(resp.Values[k], "\x00"))) }
@@ -250,7 +251,7 @@ func (s *sess) menu() error {
 		return s.picture(choice)
 	case "6":
 		s.c.mark("Erase/Reset")
-		if err := go3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
+		if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
 			return err
 		}
 		s.msg = "Erase/Reset sent (03 00): the graphics should be gone"
@@ -279,11 +280,11 @@ func yn(b bool) string {
 // picture, as the settings say; Enter goes back.
 func (s *sess) picture(test string) error {
 	w, h := s.sizePels()
-	var planes []go3270.Bitmap
+	var planes []tn3270.Bitmap
 	var what string
 	switch test {
 	case "1":
-		planes, what = []go3270.Bitmap{{Color: go3270.White, Rows: pattern(w, h)}}, "a frame, diagonals and a checkerboard, white"
+		planes, what = []tn3270.Bitmap{{Color: ibmterm.White, Rows: pattern(w, h)}}, "a frame, diagonals and a checkerboard, white"
 	case "2":
 		planes, what = bars(w, h), "8 bars, black blue red pink green turquoise yellow white: 3 planes (B R G)"
 	case "3":
@@ -342,7 +343,7 @@ func (s *sess) position(row, col int) (int, int) {
 
 // show sends the test's screen and its picture, in the order the settings
 // say, and waits for Enter (PF5 sends the picture again).
-func (s *sess) show(caption string, x, y int, planes []go3270.Bitmap) error {
+func (s *sess) show(caption string, x, y int, planes []tn3270.Bitmap) error {
 	sfs, err := picture(x, y, s.set.mix, 1, planes)
 	if err != nil {
 		s.msg = err.Error()
@@ -357,22 +358,22 @@ func (s *sess) show(caption string, x, y int, planes []go3270.Bitmap) error {
 			logger.Printf("#%d preview of the picture: %s", s.c.id, name)
 		}
 	}
-	scr := go3270.Screen{
-		text(0, 1, trunc(caption, s.cols-2), go3270.Turquoise),
+	scr := ibmterm.Screen{
+		text(0, 1, trunc(caption, s.cols-2), ibmterm.Turquoise),
 		text(1, 1, trunc(fmt.Sprintf("at %d,%d (origin %s, mix %s, graphics %s the screen), %s", x, y, s.set.origin,
-			s.set.mix, map[string]string{"A": "after", "B": "before"}[s.set.order], size(sfs)), s.cols-2), go3270.Blue),
-		text(s.rows-1, 1, "Enter=back  PF5=send the picture again  PF6=Erase/Reset", go3270.Blue),
+			s.set.mix, map[string]string{"A": "after", "B": "before"}[s.set.order], size(sfs)), s.cols-2), ibmterm.Blue),
+		text(s.rows-1, 1, "Enter=back  PF5=send the picture again  PF6=Erase/Reset", ibmterm.Blue),
 	}
 	scr = append(scr, input(s.rows-2, 1, 1, "x")...)
 	send := func(any) error {
 		if s.set.erase {
 			s.c.mark("Erase/Reset")
-			if err := go3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
+			if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
 				return err
 			}
 		}
 		s.c.mark("Object Picture")
-		return go3270.WriteStructuredFields(s.c, sfs...)
+		return tn3270.WriteStructuredFields(s.c, sfs...)
 	}
 	for {
 		o := s.opts()
@@ -385,16 +386,16 @@ func (s *sess) show(caption string, x, y int, planes []go3270.Bitmap) error {
 		} else {
 			o.PostSendCallback = send
 		}
-		resp, err := go3270.ShowScreenOpts(scr, nil, s.c, o)
+		resp, err := ibmterm.ShowScreenOpts(scr, nil, s.c, o)
 		if err != nil {
 			return err
 		}
-		switch resp.AID {
-		case go3270.AIDPF5:
+		switch resp.Key {
+		case ibmterm.KeyF5:
 			continue
-		case go3270.AIDPF6:
+		case ibmterm.KeyF6:
 			s.c.mark("Erase/Reset")
-			if err := go3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
+			if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
 				return err
 			}
 			continue
@@ -406,21 +407,21 @@ func (s *sess) show(caption string, x, y int, planes []go3270.Bitmap) error {
 // corners: small squares at the screen's four corners and the middle, and
 // one where row, col says, in one picture each, to see the coordinates.
 func (s *sess) corners() error {
-	sq := func(c go3270.Color) []go3270.Bitmap {
+	sq := func(c ibmterm.Color) []tn3270.Bitmap {
 		rows := make([]string, s.cellH)
 		for i := range rows {
 			rows[i] = strings.Repeat("#", s.cellW)
 		}
-		return []go3270.Bitmap{{Color: c, Rows: rows}}
+		return []tn3270.Bitmap{{Color: c, Rows: rows}}
 	}
 	type mark struct {
 		row, col int
-		color    go3270.Color
+		color    ibmterm.Color
 		name     string
 	}
-	marks := []mark{{0, 0, go3270.Red, "top left (red)"}, {0, s.cols - 1, go3270.Green, "top right (green)"},
-		{s.rows - 1, 0, go3270.Blue, "bottom left (blue)"}, {s.rows - 1, s.cols - 1, go3270.Yellow, "bottom right (yellow)"},
-		{s.rows / 2, s.cols / 2, go3270.White, "middle (white)"}, {s.set.row, s.set.col, go3270.Pink, "row,col (pink)"}}
+	marks := []mark{{0, 0, ibmterm.Red, "top left (red)"}, {0, s.cols - 1, ibmterm.Green, "top right (green)"},
+		{s.rows - 1, 0, ibmterm.Blue, "bottom left (blue)"}, {s.rows - 1, s.cols - 1, ibmterm.Yellow, "bottom right (yellow)"},
+		{s.rows / 2, s.cols / 2, ibmterm.White, "middle (white)"}, {s.set.row, s.set.col, ibmterm.Pink, "row,col (pink)"}}
 	var sfs [][]byte
 	var names []string
 	for _, m := range marks {
@@ -432,22 +433,22 @@ func (s *sess) corners() error {
 		sfs = append(sfs, sf...)
 		names = append(names, fmt.Sprintf("%s %d,%d", m.name, x, y))
 	}
-	scr := go3270.Screen{
+	scr := ibmterm.Screen{
 		// away from the squares: a character over graphics clears them
 		// in its cell (PCOMM), and so does the cursor
-		text(6, 1, "Test 4: a cell-sized square in each corner and the middle; are they there?", go3270.Turquoise),
-		text(7, 1, "origin "+s.set.origin+": "+trunc(strings.Join(names[:3], "; "), s.cols-12), go3270.Blue),
-		text(8, 1, trunc(strings.Join(names[3:], "; "), s.cols-2), go3270.Blue),
-		text(9, 1, "(text clears graphics under it: keep row,col off rows 6-9 and the last two)", go3270.Blue),
-		text(s.rows-2, 1, "Enter=back", go3270.Blue),
+		text(6, 1, "Test 4: a cell-sized square in each corner and the middle; are they there?", ibmterm.Turquoise),
+		text(7, 1, "origin "+s.set.origin+": "+trunc(strings.Join(names[:3], "; "), s.cols-12), ibmterm.Blue),
+		text(8, 1, trunc(strings.Join(names[3:], "; "), s.cols-2), ibmterm.Blue),
+		text(9, 1, "(text clears graphics under it: keep row,col off rows 6-9 and the last two)", ibmterm.Blue),
+		text(s.rows-2, 1, "Enter=back", ibmterm.Blue),
 	}
 	o := s.opts()
 	o.CursorRow, o.CursorCol = s.rows-2, 12
 	o.PostSendCallback = func(any) error {
 		s.c.mark("Object Pictures: corners")
-		return go3270.WriteStructuredFields(s.c, sfs...)
+		return tn3270.WriteStructuredFields(s.c, sfs...)
 	}
-	_, err := go3270.ShowScreenOpts(scr, nil, s.c, o)
+	_, err := ibmterm.ShowScreenOpts(scr, nil, s.c, o)
 	return err
 }
 
@@ -473,7 +474,7 @@ func (s *sess) sendHex(text string) error {
 		return nil
 	}
 	s.c.mark("structured fields from the screen")
-	if err := go3270.WriteStructuredFields(s.c, sfs...); err != nil {
+	if err := tn3270.WriteStructuredFields(s.c, sfs...); err != nil {
 		return err
 	}
 	s.msg = fmt.Sprintf("Sent %d structured fields: see the log for what came back", len(sfs))
@@ -496,7 +497,7 @@ func (s *sess) queryList() error {
 		return nil
 	}
 	s.c.mark("Query List")
-	if err := go3270.WriteStructuredFields(s.c, append([]byte{0x01, 0xff, 0x03, 0x00}, missing...)); err != nil {
+	if err := tn3270.WriteStructuredFields(s.c, append([]byte{0x01, 0xff, 0x03, 0x00}, missing...)); err != nil {
 		return err
 	}
 	s.msg = fmt.Sprintf("Query List sent for % X: the replies are in the log", missing)
@@ -517,13 +518,13 @@ func (s *sess) replies() error {
 	}
 	per := s.rows - 3
 	for top := 0; top < len(lines); top += per {
-		scr := go3270.Screen{text(0, 1, "Query replies (from the QCODE on)", go3270.Turquoise),
-			text(s.rows-1, 1, "Enter=next page  PF3=back", go3270.Blue)}
+		scr := ibmterm.Screen{text(0, 1, "Query replies (from the QCODE on)", ibmterm.Turquoise),
+			text(s.rows-1, 1, "Enter=next page  PF3=back", ibmterm.Blue)}
 		for i := 0; i < per && top+i < len(lines); i++ {
-			scr = append(scr, text(1+i, 1, lines[top+i], go3270.Green))
+			scr = append(scr, text(1+i, 1, lines[top+i], ibmterm.Green))
 		}
-		resp, err := go3270.ShowScreenOpts(scr, nil, s.c, s.opts())
-		if err != nil || resp.AID == go3270.AIDPF3 {
+		resp, err := ibmterm.ShowScreenOpts(scr, nil, s.c, s.opts())
+		if err != nil || resp.Key == ibmterm.KeyF3 {
 			return err
 		}
 	}
@@ -534,12 +535,12 @@ func (s *sess) replies() error {
 
 // picture is Object Pictures of the planes at x, y, from segment on:
 // overpainted when mix says O, else exclusive or.
-func picture(x, y int, mix string, segment int, planes []go3270.Bitmap) ([][]byte, error) {
-	o := go3270.PictureOptions{Mix: go3270.MixXor, Segment: segment}
+func picture(x, y int, mix string, segment int, planes []tn3270.Bitmap) ([][]byte, error) {
+	o := tn3270.PictureOptions{Mix: tn3270.MixXor, Segment: segment}
 	if mix == "O" {
-		o.Mix = go3270.MixOverpaint
+		o.Mix = tn3270.MixOverpaint
 	}
-	sfs, _, err := go3270.ImagePictures(x, y, o, planes...)
+	sfs, _, err := tn3270.ImagePictures(x, y, o, planes...)
 	return sfs, err
 }
 
@@ -598,11 +599,11 @@ func pattern(w, h int) []string {
 
 // colors in their graphics index order: black, blue 1, red 2, pink 3,
 // green 4, turquoise 5, yellow 6, white 7
-var barColors = []go3270.Color{go3270.Blue, go3270.Red, go3270.Pink, go3270.Green, go3270.Turquoise, go3270.Yellow, go3270.White}
+var barColors = []ibmterm.Color{ibmterm.Blue, ibmterm.Red, ibmterm.Pink, ibmterm.Green, ibmterm.Turquoise, ibmterm.Yellow, ibmterm.White}
 
 // bars: 8 vertical bars, colors 0 to 7, as three planes (blue 1, red 2,
 // green 4) that exclusive or makes the rest of.
-func bars(w, h int) []go3270.Bitmap {
+func bars(w, h int) []tn3270.Bitmap {
 	planes := [3][][]byte{blank(w, h), blank(w, h), blank(w, h)}
 	for x := 0; x < w; x++ {
 		c := x * 8 / w
@@ -614,13 +615,13 @@ func bars(w, h int) []go3270.Bitmap {
 			}
 		}
 	}
-	return []go3270.Bitmap{{Color: go3270.Blue, Rows: strs(planes[0])}, {Color: go3270.Red, Rows: strs(planes[1])},
-		{Color: go3270.Green, Rows: strs(planes[2])}}
+	return []tn3270.Bitmap{{Color: ibmterm.Blue, Rows: strs(planes[0])}, {Color: ibmterm.Red, Rows: strs(planes[1])},
+		{Color: ibmterm.Green, Rows: strs(planes[2])}}
 }
 
 // barsEach: the same bars, a bitmap for each color.
-func barsEach(w, h int) []go3270.Bitmap {
-	var out []go3270.Bitmap
+func barsEach(w, h int) []tn3270.Bitmap {
+	var out []tn3270.Bitmap
 	for c := 1; c <= 7; c++ {
 		r := blank(w, h)
 		for x := 0; x < w; x++ {
@@ -630,7 +631,7 @@ func barsEach(w, h int) []go3270.Bitmap {
 				}
 			}
 		}
-		out = append(out, go3270.Bitmap{Color: barColors[c-1], Rows: strs(r)})
+		out = append(out, tn3270.Bitmap{Color: barColors[c-1], Rows: strs(r)})
 	}
 	return out
 }
@@ -657,7 +658,7 @@ var gocaRGB = []color.RGBA{{0, 0, 0, 255}, {0, 0, 255, 255}, {255, 0, 0, 255}, {
 // writePreview draws the planes as the terminal should (each pel's
 // colors exclusive-or'd, or the last on top for mix O) to a PNG, each pel
 // 2x2.
-func writePreview(name, mix string, pal palette, planes []go3270.Bitmap) error {
+func writePreview(name, mix string, pal palette, planes []tn3270.Bitmap) error {
 	w, h := 0, 0
 	for _, p := range planes {
 		h = imax(h, len(p.Rows))
@@ -732,7 +733,7 @@ func sample(img image.Image, x, y, w, h int) (float64, float64, float64) {
 // dither scales img to w x h (keeping its shape) and dithers each of red,
 // green and blue to on or off: three planes (blue, red, green) the
 // terminal exclusive-ors into 8 colors.
-func dither(img image.Image, w, h int) []go3270.Bitmap {
+func dither(img image.Image, w, h int) []tn3270.Bitmap {
 	w, h = fit(img, w, h)
 	planes := [3][][]byte{blank(w, h), blank(w, h), blank(w, h)} // blue, red, green
 	for y := 0; y < h; y++ {
@@ -746,14 +747,14 @@ func dither(img image.Image, w, h int) []go3270.Bitmap {
 			}
 		}
 	}
-	return []go3270.Bitmap{{Color: go3270.Blue, Rows: strs(planes[0])}, {Color: go3270.Red, Rows: strs(planes[1])},
-		{Color: go3270.Green, Rows: strs(planes[2])}}
+	return []tn3270.Bitmap{{Color: ibmterm.Blue, Rows: strs(planes[0])}, {Color: ibmterm.Red, Rows: strs(planes[1])},
+		{Color: ibmterm.Green, Rows: strs(planes[2])}}
 }
 
 // palette is the graphics colors a terminal has: by index, 0 the
 // background (not drawn), its RGB.
 type palette struct {
-	colors go3270.Palette
+	colors tn3270.Palette
 	from   string
 }
 
@@ -776,19 +777,19 @@ func (p palette) String() string {
 	return strings.Join(l, " ")
 }
 
-// palette is the terminal's colors (go3270.GraphicColors): from its
+// palette is the terminal's colors (tn3270.GraphicColors): from its
 // Graphic Color query reply (0xB4) if it sent one, else the 8 base colors.
 func (s *sess) palette() palette {
 	from := "the 8 base colors"
 	if s.dev.QueryReply(0xb4) != nil {
 		from = "the terminal's Graphic Color reply"
 	}
-	return palette{colors: go3270.GraphicColors(s.dev), from: from}
+	return palette{colors: tn3270.GraphicColors(s.dev), from: from}
 }
 
 // quantize scales img to w x h (keeping its shape) and diffuses it to
-// the palette (go3270.DitherBitmaps): a bitmap a color, for overpaint.
-func quantize(img image.Image, w, h int, pal palette) []go3270.Bitmap {
+// the palette (tn3270.DitherBitmaps): a bitmap a color, for overpaint.
+func quantize(img image.Image, w, h int, pal palette) []tn3270.Bitmap {
 	w, h = fit(img, w, h)
 	scaled := image.NewRGBA(image.Rect(0, 0, w, h))
 	for y := 0; y < h; y++ {
@@ -797,9 +798,9 @@ func quantize(img image.Image, w, h int, pal palette) []go3270.Bitmap {
 			scaled.SetRGBA(x, y, color.RGBA{uint8(r), uint8(g), uint8(b), 255})
 		}
 	}
-	out := go3270.DitherBitmaps(scaled, pal.colors)
+	out := tn3270.DitherBitmaps(scaled, pal.colors)
 	if len(out) == 0 { // all black: one empty bitmap, the size kept
-		out = append(out, go3270.Bitmap{Color: go3270.White, Rows: strs(blank(w, h))})
+		out = append(out, tn3270.Bitmap{Color: ibmterm.White, Rows: strs(blank(w, h))})
 	}
 	return out
 }
@@ -830,7 +831,7 @@ func qname(q byte) string {
 }
 
 // qcodes lists the QCODEs of the replies d sent, in hex.
-func qcodes(d go3270.DevInfo) string {
+func qcodes(d tn3270.DevInfo) string {
 	var l []string
 	for _, q := range d.QueryCodes() {
 		l = append(l, fmt.Sprintf("%02X", q))

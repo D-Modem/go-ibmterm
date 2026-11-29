@@ -1,4 +1,4 @@
-# go3270's site, https://d-modem.github.io/go3270/: docs/ and the README
+# The site of go-ibmterm, https://d-modem.github.io/go-ibmterm/: docs/ and the README
 # with brand's shared theme and workflow (brand's docs/sites.md).  A pull
 # request builds it, main deploys it.  It fails if docs/api.md isn't what
 # the doc comments make now (tools/apiref).
@@ -21,5 +21,7 @@ jobs:
     with:
       go-version: "1.24"
       prepare: |
-        (cd tools/apiref && go run . ../.. ../../docs/api.md)
-        git diff --exit-code docs/api.md || { echo "::error::docs/api.md is out of date: cd tools/apiref && go run . ../.. ../../docs/api.md"; exit 1; }
+        (cd tools/apiref && go run . ../.. ../../docs/api.md &&
+          go run . ../../tn3270 ../../docs/api-tn3270.md github.com/D-Modem/go-ibmterm/tn3270 &&
+          go run . ../../tn5250 ../../docs/api-tn5250.md github.com/D-Modem/go-ibmterm/tn5250)
+        git diff --exit-code docs/api.md docs/api-tn3270.md docs/api-tn5250.md || { echo "::error::the API reference pages are out of date: see the comments in tools/apiref/main.go"; exit 1; }

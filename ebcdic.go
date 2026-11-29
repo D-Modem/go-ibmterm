@@ -4,12 +4,12 @@
 // root).  D-Modem's changes: Copyright (C) 2026 D-Modem Authors, under
 // the AGPL-3.0-only (LICENSE).
 
-package go3270
+package ibmterm
 
-import "github.com/D-Modem/go3270/internal/codepage"
+import "github.com/D-Modem/go-ibmterm/internal/codepage"
 
 // Implementations of Codepage provide EBCDIC<->UTF-8 translation. By default,
-// go3270 is configured to use CP 1047. You may alternatively set a different
+// the library uses CP 1047. You may alternatively set a different
 // codepage using the SetCodepage() function during your application
 // initialization.
 type Codepage interface {
@@ -32,7 +32,7 @@ type Codepage interface {
 // In suite3270 (e.g. c3270/x3270), the default code page is what it calls
 // "brackets". This is CP37 with the [, ], Ý, and ¨ characters swapped around.
 // This ends up placing all four of those characters in the correct place for
-// 1047 (and thus they will all work correctly with go3270 by default).
+// 1047 (and thus they will all work correctly with the library by default).
 // HOWEVER, the ^ and ¬ characters are swapped relative to CP1047. (Or, more
 // succinctly, you could say the suite3270 "brackets" codepage is CP1047 with
 // the ^ and ¬ characters swapped back to where they are in CP37). If you plan
@@ -48,15 +48,12 @@ type Codepage interface {
 // "1047 United States".
 var defaultCodepage Codepage = Codepage1047()
 
-// SetCodepage sets the codepage/character set that go3270 uses. This is a
-// global setting, so if you're expecting clients to be configured to use a
-// character set other than go3270's default, cp1047, you should probably set
-// this during your application initialization and then leave it unchanged
-// after. This is _not_ a per-connection setting.
+// SetCodepage sets the codepage/character set that the library uses. This is a
+// global setting. Set it when the program starts, and do not change it
+// after that. It is not a setting for each connection.
 //
-// For per-client codepage, set the ScreenOpts.Codepage field in the calls to
-// ShowScreenOpts() or the codepage argument to HandleScreen() and
-// HandleScreenAlt().
+// The code page of a Terminal, or ScreenOpts.Codepage, has priority over
+// this setting.
 func SetCodepage(cs Codepage) {
 	defaultCodepage = cs
 }
@@ -120,7 +117,7 @@ func Codepage924() Codepage { return codepage.Codepage924 }
 func Codepage1026() Codepage { return codepage.Codepage1026 }
 
 // Codepage1047 returns the IBM CP 1047 code page (Latin-1/Open Systems),
-// go3270's default.
+// the default of the library.
 func Codepage1047() Codepage { return codepage.Codepage1047 }
 
 // Codepage1140 returns the IBM CP 1140 code page: CP 037 (United States/Canada)
@@ -197,4 +194,13 @@ var codepageToFunction map[int]func() Codepage = map[int]func() Codepage{
 	1148: Codepage1148,
 	1149: Codepage1149,
 	1160: Codepage1160,
+}
+
+// CodepageByID returns the code page with the IBM code page number id (for
+// example 37 or 1047), or nil if the library does not have it.
+func CodepageByID(id int) Codepage {
+	if f, ok := codepageToFunction[id]; ok {
+		return f()
+	}
+	return nil
 }

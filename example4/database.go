@@ -5,7 +5,7 @@
 // the AGPL-3.0-only (LICENSE).
 
 // This example demonstrates using the RunTransactions() approach to
-// structuring a go3270 application.
+// structuring a go-ibmterm application.
 
 // This file contains a mock in-memory database for the purposes of our
 // example application.
@@ -72,7 +72,7 @@ func (db *dbstate) CreateUser(user User) (User, error) {
 	user.SignupDate = time.Now().UTC().Truncate(time.Second)
 
 	// Obviously in a real application you wouldn't store plaintext password,
-	// but this is a simple example for the purposes of demonstrating go3270,
+	// but this is a simple example for the purposes of demonstrating go-ibmterm,
 	// not demonstrating how to build a secure application.
 	db.users[user.Username] = user
 

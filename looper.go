@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: MIT
-// This file is part of https://github.com/racingmars/go3270/
-// Copyright 2020 by Matthew R. Wilson, licensed under the MIT license.
-// See LICENSE-MIT in the project root for license information.
+// SPDX-License-Identifier: AGPL-3.0-only AND MIT
+// From https://github.com/racingmars/go3270/: Copyright 2020 by
+// Matthew R. Wilson, under the MIT license (LICENSE-MIT in the project
+// root).  D-Modem's changes: Copyright (C) 2026 D-Modem Authors, under
+// the AGPL-3.0-only (LICENSE).
 
-package go3270
+package ibmterm
 
 import (
 	"fmt"
@@ -66,59 +67,29 @@ type FieldRules struct {
 	Reset bool
 }
 
-// HandleScreen is a higher-level interface to the ShowScreen() function.
-// HandleScreen will loop until all validation rules are satisfied, and only
-// return when an expected AID (i.e. PF) key is pressed.
+// HandleScreen shows the screen and waits for a response, again and again,
+// until the response obeys the rules. It returns when the user presses a
+// key in keys and all the fields obey the rules, or when the user presses a
+// key in exitkeys.
 //
-//   - screen is the Screen to display (see ShowScreen()).
-//   - rules are the Rules to enforce: each key in the Rules map corresponds to
-//     a Field.Name in the screen array.
-//   - values are field values you wish to override (see ShowScreen()).
-//   - pfkeys and exitkeys are the AID keys that you wish to accept (that is,
-//     perform validation and return if successful) and treat as exit keys
-//     (unconditionally return).
-//   - errorField is the name of a field in the screen array that you wish error
-//     messages to be written in when HandleScreen loops waiting for a valid
-//     user submission.
-//   - crow and ccol are the initial cursor position.
-//   - conn is the network connection to the 3270 client.
-//   - codepage is an optional argument (implemented this way as a varargs
-//     argument as a hack to add this feature without breaking API backward
-//     compatability) for the codepage to use. Typically you should pass in the
-//     return value from DevInfo.Codepage() each time to get the correct
-//     codepage that was detected when the client connected. If nil, the
-//     global default code page (default 1047, but changed with the
-//     SetCodepage() function) will be used.
+//   - screen is the Screen to show (see ShowScreenOpts).
+//   - rules are the rules for the fields, by field name.
+//   - values are the start values of fields (see ShowScreenOpts).
+//   - keys are the keys that submit the screen. The fields must obey the
+//     rules for these keys.
+//   - exitkeys are the keys that return at once, with no check.
+//   - errorField is the name of the field that shows the error message
+//     when a response does not obey the rules.
+//   - crow and ccol are the start position of the cursor.
+//   - conn is the connection to the client.
+//   - term is the Terminal from the telnet negotiation.
 //
-// HandleScreen will return when the user: 1) presses a key in pfkeys AND all
-// fields pass validation, OR 2) the user presses a key in exitkeys. In all
-// other cases, HandleScreen will re-present the screen to the user again,
-// possibly with an error message set in the errorField field.
-//
-// For alternate screen support (larger than 24x80), use HandleScreenAlt().
+// For other keys, HandleScreen shows the screen again with the message
+// "<key>: unknown key" in errorField.
 func HandleScreen(screen Screen, rules Rules, values map[string]string,
-	pfkeys, exitkeys []AID, errorField string, crow, ccol int,
-	conn net.Conn, codepage ...Codepage) (Response, error) {
-	return HandleScreenAlt(screen, rules, values, pfkeys, exitkeys, errorField,
-		crow, ccol, conn, nil, codepage...)
-}
+	keys, exitkeys []Key, errorField string, crow, ccol int,
+	conn net.Conn, term Terminal) (Response, error) {
 
-// HandleScreenAlt is identical to HandleScreen, but writes to the "alternate"
-// screen size provided by dev. To write a non-24-by-80 screen, use this
-// HandleScreenAlt function with a non-nil dev. If dev is nil, the behavior is
-// identical to HandleScreen, which is limited to 24x80 and will set larger
-// terminals to the default 24x80 mode.
-func HandleScreenAlt(screen Screen, rules Rules, values map[string]string,
-	pfkeys, exitkeys []AID, errorField string, crow, ccol int,
-	conn net.Conn, dev DevInfo, codepage ...Codepage) (Response, error) {
-
-	var cp Codepage
-	if len(codepage) > 0 {
-		cp = codepage[0]
-	}
-
-	// Save the original field values for any named fields to support
-	// the MustChange rule. Also build a map of named fields.
 	origValues := make(map[string]string)
 	fields := make(map[string]*Field)
 	for i := range screen {
@@ -128,13 +99,11 @@ func HandleScreenAlt(screen Screen, rules Rules, values map[string]string,
 		}
 	}
 
-	// Make our own field values map so we don't alter the caller's values
 	myValues := make(map[string]string)
 	for field := range values {
 		myValues[field] = values[field]
 	}
 
-	// Now we loop...
 mainloop:
 	for {
 		// Reset fields with FieldRules.Reset set
@@ -155,32 +124,27 @@ mainloop:
 		}
 
 		resp, err := ShowScreenOpts(screen, myValues, conn,
-			ScreenOpts{CursorRow: crow, CursorCol: ccol, AltScreen: dev,
-				Codepage: cp})
+			ScreenOpts{CursorRow: crow, CursorCol: ccol, Terminal: term})
 		if err != nil {
 			return resp, err
 		}
 
-		// If we got an exit key, return without performing validation
-		if aidInArray(resp.AID, exitkeys) {
+		// An exit key returns with no check.
+		if keyInList(resp.Key, exitkeys) {
 			return resp, nil
 		}
 
-		// If we got an unexpected key, set error message and restart loop
-		if !aidInArray(resp.AID, pfkeys) {
-			if !(resp.AID == AIDClear || resp.AID == AIDPA1 ||
-				resp.AID == AIDPA2 || resp.AID == AIDPA3) {
+		// An unknown key shows the screen again with an error message.
+		if !keyInList(resp.Key, keys) {
+			if resp.Key.HasData() {
 				myValues = mergeFieldValues(myValues, resp.Values)
 			}
-			myValues[errorField] = fmt.Sprintf("%s: unknown key",
-				AIDtoString(resp.AID))
+			myValues[errorField] = fmt.Sprintf("%s: unknown key", resp.Key)
 			continue
 		}
 
-		// At this point, we have an expected key. If one of the "clear" keys
-		// is expected, we can't do much, so we'll just return.
-		if resp.AID == AIDClear || resp.AID == AIDPA1 || resp.AID == AIDPA2 ||
-			resp.AID == AIDPA3 {
+		// A known key that sends no fields returns at once.
+		if !resp.Key.HasData() {
 			return resp, nil
 		}
 
@@ -211,11 +175,10 @@ mainloop:
 	}
 }
 
-// aidInArray performs a linear search through the aids array and returns true
-// if aid appears in the array, false otherwise.
-func aidInArray(aid AID, aids []AID) bool {
-	for i := range aids {
-		if aids[i] == aid {
+// keyInList tells if key is in keys.
+func keyInList(key Key, keys []Key) bool {
+	for i := range keys {
+		if keys[i] == key {
 			return true
 		}
 	}
@@ -226,7 +189,7 @@ func aidInArray(aid AID, aids []AID) bool {
 // map and keys from the original map that do not exist in the current map.
 // This is sometimes necessary because the caller of HandleScreen() may
 // provide override values for non-writable fields, and we don't get those
-// values back when we round-trip with the 3270 client.
+// values back when we round-trip with the client.
 func mergeFieldValues(original, current map[string]string) map[string]string {
 	result := make(map[string]string)
 	for key := range current {

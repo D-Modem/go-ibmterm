@@ -3,11 +3,13 @@
 
 // SPDX-License-Identifier: MIT
 //
-// apiref writes docs/api.md, the API reference of the site, from the
-// package's own doc comments (go/doc, as go doc and pkg.go.dev read them).
-// It is a module of its own so that go3270's go.mod stays at Go 1.18.
+// apiref writes an API reference page of the site (docs/api.md,
+// docs/api-tn3270.md, docs/api-tn5250.md) from the doc comments of one
+// package (go/doc, as go doc and pkg.go.dev read them). It is a module of
+// its own so that the go.mod of go-ibmterm stays at Go 1.18.
 //
 //	cd tools/apiref && go run . ../.. ../../docs/api.md
+//	cd tools/apiref && go run . ../../tn5250 ../../docs/api-tn5250.md github.com/D-Modem/go-ibmterm/tn5250
 package main
 
 import (
@@ -24,12 +26,18 @@ import (
 	"strings"
 )
 
+// main writes the reference page of the package directory in os.Args[1]
+// to the file in os.Args[2].
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintln(os.Stderr, "usage: apiref <package dir> <out.md>")
+	if len(os.Args) != 3 && len(os.Args) != 4 {
+		fmt.Fprintln(os.Stderr, "usage: apiref <package dir> <out.md> [import path]")
 		os.Exit(2)
 	}
-	out, err := reference(os.Args[1])
+	importPath := "github.com/D-Modem/go-ibmterm"
+	if len(os.Args) == 4 {
+		importPath = os.Args[3]
+	}
+	out, err := reference(os.Args[1], importPath)
 	if err == nil {
 		err = os.WriteFile(os.Args[2], out, 0o644)
 	}
@@ -39,7 +47,9 @@ func main() {
 	}
 }
 
-func reference(dir string) ([]byte, error) {
+// reference returns the Markdown page of the package in dir, with the
+// import path importPath.
+func reference(dir, importPath string) ([]byte, error) {
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool {
 		return !strings.HasSuffix(fi.Name(), "_test.go")
@@ -58,7 +68,7 @@ func reference(dir string) ([]byte, error) {
 	if len(pkgs) != 1 {
 		return nil, fmt.Errorf("%s: want one package, have %d", dir, len(pkgs))
 	}
-	pkg, err := doc.NewFromFiles(fset, files, "github.com/D-Modem/go3270")
+	pkg, err := doc.NewFromFiles(fset, files, importPath)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +77,7 @@ func reference(dir string) ([]byte, error) {
 	r.printf("<!-- Made by tools/apiref from the package's doc comments: change the code, not this page. -->\n\n")
 	r.printf("# API reference\n\n")
 	r.printf("The exported API of package `%s`, from its doc comments (the same text "+
-		"that `go doc -all` and [pkg.go.dev](https://pkg.go.dev/github.com/D-Modem/go3270) show).\n\n", name)
+		"that `go doc -all` and [pkg.go.dev](https://pkg.go.dev/"+importPath+") show).\n\n", name)
 	r.printf("    import \"%s\"\n\n", pkg.ImportPath)
 	r.text(pkg.Doc)
 
@@ -106,8 +116,10 @@ type writer struct {
 	pkg  *doc.Package
 }
 
+// printf adds formatted text to the page.
 func (r *writer) printf(f string, a ...any) { fmt.Fprintf(&r.b, f, a...) }
 
+// code adds the Go source of the node n as a code block.
 func (r *writer) code(n any) {
 	var b bytes.Buffer
 	cfg := printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
@@ -138,6 +150,7 @@ func (r *writer) text(s string) {
 	r.printf("\n")
 }
 
+// values adds a section of constants or variables.
 func (r *writer) values(title string, vs []*doc.Value) {
 	if len(vs) == 0 {
 		return
@@ -149,6 +162,7 @@ func (r *writer) values(title string, vs []*doc.Value) {
 	}
 }
 
+// fn adds a function or a method, at the heading level.
 func (r *writer) fn(f *doc.Func, level string) {
 	name := f.Name
 	if f.Recv != "" {

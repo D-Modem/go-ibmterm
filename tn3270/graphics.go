@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 D-Modem Authors
 
-package go3270
+package tn3270
 
 // 3270 graphics: what the client says it can do (its query replies), and
 // the structured fields to use it.
@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/D-Modem/go-ibmterm"
 	"net"
 	"sort"
 )
@@ -213,7 +214,7 @@ func WriteStructuredFields(conn net.Conn, fields ...[]byte) error {
 	b.WriteByte(0xf3) // WSF
 	for _, f := range fields {
 		if len(f)+2 > 0xffff {
-			return errors.New("go3270: structured field too long")
+			return errors.New("tn3270: structured field too long")
 		}
 		l := len(f) + 2
 		b.Write([]byte{byte(l >> 8), byte(l)})
@@ -285,18 +286,18 @@ const (
 // WriteStructuredFields.
 func (l LoadPS) StructuredField() ([]byte, error) {
 	if l.LCID < 0x40 || l.LCID > 0xef {
-		return nil, fmt.Errorf("go3270: Load PS LCID %#x is not 0x40 to 0xEF", l.LCID)
+		return nil, fmt.Errorf("tn3270: Load PS LCID %#x is not 0x40 to 0xEF", l.LCID)
 	}
 	if l.First < 0x41 || l.First > 0xfe {
-		return nil, fmt.Errorf("go3270: Load PS first code point %#x is not 0x41 to 0xFE", l.First)
+		return nil, fmt.Errorf("tn3270: Load PS first code point %#x is not 0x41 to 0xFE", l.First)
 	}
 	if int(l.First)+len(l.Symbols)-1 > 0xfe {
-		return nil, errors.New("go3270: Load PS: more symbols than code points")
+		return nil, errors.New("tn3270: Load PS: more symbols than code points")
 	}
 	switch l.Plane {
 	case 0, PlaneBlue, PlaneRed, PlaneGreen:
 	default:
-		return nil, fmt.Errorf("go3270: Load PS plane %#x is not blue, red or green", l.Plane)
+		return nil, fmt.Errorf("tn3270: Load PS plane %#x is not blue, red or green", l.Plane)
 	}
 	flags := byte(0)
 	if l.Clear {
@@ -329,7 +330,7 @@ func (l LoadPS) StructuredField() ([]byte, error) {
 		flags |= 3
 		w, h := l.Width, l.Height
 		if w <= 0 || h <= 0 || w > 255 || h > 255 {
-			return nil, errors.New("go3270: Load PS format 3 needs the cell's Width and Height")
+			return nil, errors.New("tn3270: Load PS format 3 needs the cell's Width and Height")
 		}
 		// GA23-0059 5.13.3: the rows' bits follow one another; each
 		// symbol is padded to a whole byte
@@ -356,7 +357,7 @@ func (l LoadPS) StructuredField() ([]byte, error) {
 			ext = []byte{4, 0, byte(w), byte(h)}
 		}
 	default:
-		return nil, fmt.Errorf("go3270: Load PS format %d is not supported here", l.Format)
+		return nil, fmt.Errorf("tn3270: Load PS format %d is not supported here", l.Format)
 	}
 	if l.Plane != 0 {
 		// GA23-0059 5.13.2: through the color planes (byte 12), after the
@@ -378,13 +379,13 @@ func (l LoadPS) StructuredField() ([]byte, error) {
 // Bitmap is one plane of an image for ImagePicture: Rows of '#' (on) and
 // anything else (off), all of the same length, drawn in Color.
 type Bitmap struct {
-	Color Color // Blue, Red, Pink, Green, Turquoise, Yellow or White
+	Color ibmterm.Color // Blue, Red, Pink, Green, Turquoise, Yellow or White
 	Rows  []string
 }
 
 // gocaColor maps a field color to the graphics color index.
-func gocaColor(c Color) byte {
-	if c == DefaultColor {
+func gocaColor(c ibmterm.Color) byte {
+	if c == ibmterm.DefaultColor {
 		return 7
 	}
 	return byte(c) & 0x0f // 0xf1 blue .. 0xf7 white: 1 .. 7
@@ -409,7 +410,7 @@ func ImagePicture(x, y int, planes ...Bitmap) ([]byte, error) {
 		}
 		w, h := len(p.Rows[0]), len(p.Rows)
 		if w > 2040 || h > 2040 {
-			return nil, errors.New("go3270: image too large")
+			return nil, errors.New("tn3270: image too large")
 		}
 		bpr := (w + 7) / 8
 		seg.Write([]byte{0x21, 4, byte(x >> 8), byte(x), byte(y >> 8), byte(y)})       // Set Current Position
@@ -417,7 +418,7 @@ func ImagePicture(x, y int, planes ...Bitmap) ([]byte, error) {
 		seg.Write([]byte{0x91, 6, 0, 0, byte(w >> 8), byte(w), byte(h >> 8), byte(h)}) // Begin Image
 		for _, row := range p.Rows {
 			if len(row) != w {
-				return nil, errors.New("go3270: image rows of different lengths")
+				return nil, errors.New("tn3270: image rows of different lengths")
 			}
 			line := make([]byte, bpr)
 			for c := 0; c < w; c++ {
@@ -433,7 +434,7 @@ func ImagePicture(x, y int, planes ...Bitmap) ([]byte, error) {
 	}
 	segLen := seg.Len()
 	if segLen > 0xffff-64 {
-		return nil, errors.New("go3270: image too large")
+		return nil, errors.New("tn3270: image too large")
 	}
 	sf := []byte{0x0f, 0x10, 0x00, 0xc0, 0x00} // Object Picture, PID 0, first and last, immediate
 	// Begin Segment: name "BBS1" (EBCDIC), visible, no highlight, new segment
@@ -493,7 +494,7 @@ func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int,
 		top, bottom, left, right := -1, -1, w, -1
 		for r, row := range p.Rows {
 			if len(row) != w {
-				return nil, 0, errors.New("go3270: image rows of different lengths")
+				return nil, 0, errors.New("tn3270: image rows of different lengths")
 			}
 			for c := 0; c < w; c++ {
 				if on(row[c]) {
@@ -510,7 +511,7 @@ func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int,
 		}
 		cw := right - left + 1
 		if cw > 2040 || bottom-top+1 > 2040 {
-			return nil, 0, errors.New("go3270: image too large")
+			return nil, 0, errors.New("tn3270: image too large")
 		}
 		bpr := (cw + 7) / 8
 		// rows a band, each band an image of its own, under a segment
@@ -554,7 +555,7 @@ func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int,
 		segs = append(segs, seg)
 	}
 	if first+len(segs) > 1000 {
-		return nil, 0, errors.New("go3270: too many segments")
+		return nil, 0, errors.New("tn3270: too many segments")
 	}
 	var out [][]byte
 	for i, seg := range segs {

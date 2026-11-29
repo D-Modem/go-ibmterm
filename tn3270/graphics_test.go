@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 D-Modem Authors
 
-package go3270
+package tn3270
 
 import (
 	"bytes"
+	"github.com/D-Modem/go-ibmterm"
 	"net"
 	"testing"
 	"time"
@@ -130,7 +131,7 @@ func TestWriteStructuredFields(t *testing.T) {
 // TestCharSetField: a field's CharSet makes it a Start Field Extended with a
 // character set (0x43) pair.
 func TestCharSetField(t *testing.T) {
-	f := buildField(Field{CharSet: 0x41})
+	f := buildField(ibmterm.Field{CharSet: 0x41})
 	want := []byte{0x29, 2, 0xc0, sfAttribute(false, false, false, false, false), 0x43, 0x41}
 	if !bytes.Equal(f, want) {
 		t.Errorf("SFE %x, want %x", f, want)
@@ -140,7 +141,7 @@ func TestCharSetField(t *testing.T) {
 // TestImagePicture: the Object Picture's header, segment length and orders
 // (mix, position, color, the image a row at a time); ragged rows are refused.
 func TestImagePicture(t *testing.T) {
-	sf, err := ImagePicture(-60, 60, Bitmap{Color: Blue, Rows: []string{"#.......#", "........."}})
+	sf, err := ImagePicture(-60, 60, Bitmap{Color: ibmterm.Blue, Rows: []string{"#.......#", "........."}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -382,9 +383,9 @@ func TestImagePictures(t *testing.T) {
 				}
 				rows[r] = string(b)
 			}
-			planes = append(planes, Bitmap{Color: Color(0xf0 + c), Rows: rows})
+			planes = append(planes, Bitmap{Color: ibmterm.Color(0xf0 + c), Rows: rows})
 		}
-		planes = append(planes, Bitmap{Color: White, Rows: []string{"...", "..."}}) // empty: no image
+		planes = append(planes, Bitmap{Color: ibmterm.White, Rows: []string{"...", "..."}}) // empty: no image
 		sfs, next, err := ImagePictures(-100, 50, PictureOptions{Mix: MixOverpaint, Segment: 7}, planes...)
 		if next != 7+len(sfs) || string(sfs[0][7:11]) != "\xc2\xf0\xf0\xf7" {
 			t.Errorf("next %d, first name % x", next, sfs[0][7:11])
@@ -419,12 +420,12 @@ func TestImagePictures(t *testing.T) {
 // Attribute (0x43), and DefaultCharSet sets it back; none otherwise.
 func TestAttributeCharSet(t *testing.T) {
 	for _, c := range []struct {
-		f    Field
+		f    ibmterm.Field
 		want []byte
 	}{
-		{Field{AttributeOnly: true, Color: Red, CharSet: 0xc2}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0xf2, 0x28, 0x43, 0xc2}},
-		{Field{AttributeOnly: true, DefaultCharSet: true}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0, 0x28, 0x43, 0}},
-		{Field{AttributeOnly: true, Color: Blue}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0xf1}},
+		{ibmterm.Field{AttributeOnly: true, Color: ibmterm.Red, CharSet: 0xc2}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0xf2, 0x28, 0x43, 0xc2}},
+		{ibmterm.Field{AttributeOnly: true, DefaultCharSet: true}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0, 0x28, 0x43, 0}},
+		{ibmterm.Field{AttributeOnly: true, Color: ibmterm.Blue}, []byte{0x28, 0x41, 0, 0x28, 0x42, 0xf1}},
 	} {
 		if got := buildField(c.f); !bytes.Equal(got, c.want) {
 			t.Errorf("%+v: % x, want % x", c.f, got, c.want)
@@ -495,7 +496,7 @@ func TestDeviceInfoSize(t *testing.T) {
 			if d == nil {
 				break
 			}
-			if r, k := d.AltDimensions(); r != c.rows || k != c.cols {
+			if r, k := d.Size(); r != c.rows || k != c.cols {
 				t.Errorf("%s: %dx%d, want %dx%d", c.termtype, r, k, c.rows, c.cols)
 			}
 		case <-time.After(5 * time.Second):

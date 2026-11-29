@@ -5,7 +5,7 @@
 // the AGPL-3.0-only (LICENSE).
 
 // This example demonstrates using the RunTransactions() approach to
-// structuring a go3270 application.
+// structuring a go-ibmterm application.
 
 package main
 
@@ -14,7 +14,8 @@ import (
 	"net"
 	"sync"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
+	"github.com/D-Modem/go-ibmterm/tn3270"
 )
 
 type global struct {
@@ -79,13 +80,13 @@ func handle(conn net.Conn, db DB, gblstate *global) {
 	}()
 
 	// Always begin new connection by negotiating the telnet options
-	devinfo, err := go3270.NegotiateTelnet(conn)
+	devinfo, err := tn3270.NegotiateTelnet(conn)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	err = go3270.RunTransactions(conn, devinfo, state.login, nil)
+	err = ibmterm.RunTransactions(conn, devinfo, state.login, nil)
 	if err != nil {
 		fmt.Println(err)
 	}
