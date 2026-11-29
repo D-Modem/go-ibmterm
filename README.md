@@ -1,5 +1,3 @@
-<img src=".github/banner.png" alt="D-Modem/go-ibmterm: Go servers for 3270 and 5250 terminals" width="100%">
-
 # go-ibmterm
 
 A Go library to write servers for IBM block-mode terminals: TN3270 and
@@ -39,19 +37,6 @@ The documentation is also a website, [d-modem.github.io/go-ibmterm](https://d-mo
 - [docs/](docs/README.md): usage, TN5250, code pages, graphics and IND$FILE, Advanced graphics, references
 - [API reference](https://pkg.go.dev/github.com/D-Modem/go-ibmterm)
 - [Documentation style](docs/STYLE.md): the rules for ASD-STE100 Simplified Technical English
-
-## The D-Modem suite
-
-| Repository | What it is |
-| --- | --- |
-| [D-Modem](https://github.com/D-Modem/D-Modem) | The open V.92 softmodem: dmodemd, libdmodem and the Asterisk, FreeSWITCH and ARI modules |
-| [app](https://github.com/D-Modem/app) | The D-Modem app for Android and iOS: a dial-up modem on a SIP call |
-| [gui](https://github.com/D-Modem/gui) | D-Modem on the desktop: native apps for Windows, macOS and Linux |
-| [hardware](https://github.com/D-Modem/hardware) | pico-serial: RP2040 serial adapters and phone-line USB sticks |
-| [login](https://github.com/D-Modem/login) | dmodem-login: the login, menu and LDAP provider for dial-up callers |
-| [bbs](https://github.com/D-Modem/bbs) | A bulletin board for telnet, SSH, TN3270, TN5250 and modem callers |
-| [go-ibmterm](https://github.com/D-Modem/go-ibmterm) | A Go library for 3270 and 5250 terminal servers, used by bbs |
-| [brand](https://github.com/D-Modem/brand) | Logos, colours, type and the naming guide |
 
 ## Licence
 
