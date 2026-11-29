@@ -35,6 +35,9 @@ Communications, HostExplorer and Quick3270 support them. The formats are from
 [GA23-0059-07][ga23-07] (5.13, 5.38, 6.12, 6.51) and Greg Price's
 [3270 Graphics][grfx].
 
+For the Advanced protocol of IBM Personal Communications (the graphics in
+an envelope), refer to [advanced-graphics.md](advanced-graphics.md).
+
 `cmd/gfxtest` is a TN3270 server to try the graphics on an emulator:
 
     go run ./cmd/gfxtest -addr :3270 -image photo.png -log gfxtest.log
