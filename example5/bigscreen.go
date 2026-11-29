@@ -11,10 +11,10 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
 )
 
-var biglayout = go3270.Screen{
+var biglayout = ibmterm.Screen{
 	// Column will be calculated at runtime for the following field:
 	{Row: 0, Intense: true, Content: "3270 Screen Size Example"},
 
@@ -34,22 +34,22 @@ var biglayout = go3270.Screen{
 	{Row: 6, Col: 21, Name: "cols", Intense: true},
 
 	{Row: 8, Col: 0, Content: "To visit a default sized screen, press"},
-	{Row: 8, Col: 39, Content: "PF1", Color: go3270.Yellow, Intense: true},
+	{Row: 8, Col: 39, Content: "PF1", Color: ibmterm.Yellow, Intense: true},
 
 	{Row: 9, Col: 0, Content: "To exit and disconnect, press"},
-	{Row: 9, Col: 30, Content: "PF3", Color: go3270.Yellow, Intense: true},
+	{Row: 9, Col: 30, Content: "PF3", Color: ibmterm.Yellow, Intense: true},
 
 	// a blank field for error messages
-	{Row: 11, Col: 0, Intense: true, Color: go3270.Red, Name: "errormsg"},
+	{Row: 11, Col: 0, Intense: true, Color: ibmterm.Red, Name: "errormsg"},
 }
 
 // bigscreen transaction fills the terminal's full alternate screen size, with
 // an input field on the last row. Enter echoes the input back (passed in data
 // as a string), PF1 goes to normalscreen, and PF3 exits.
-func bigscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
-	go3270.Tx, any, error) {
+func bigscreen(conn net.Conn, devinfo ibmterm.Terminal, data any) (
+	ibmterm.Tx, any, error) {
 
-	rows, cols := devinfo.AltDimensions()
+	rows, cols := devinfo.Size()
 	termtype := devinfo.TerminalType()
 	codepage := "(unknown)"
 	if devinfo.Codepage() != nil {
@@ -57,7 +57,7 @@ func bigscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 	}
 
 	// Make a local copy of the screen definition that we can append lines to.
-	screen := make(go3270.Screen, len(biglayout))
+	screen := make(ibmterm.Screen, len(biglayout))
 	copy(screen, biglayout)
 
 	// Center the title on any screen width
@@ -66,7 +66,7 @@ func bigscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 	// We'll start writing "data lines" at row 13 up to the penultimate row on
 	// the terminal
 	for i := 13; i < rows-1; i++ {
-		newfield := go3270.Field{Row: i, Col: 0,
+		newfield := ibmterm.Field{Row: i, Col: 0,
 			Content: fmt.Sprintf("This is data row %d.", i-12)}
 		if i == rows-2 {
 			newfield.Content += " (The last.)"
@@ -74,19 +74,19 @@ func bigscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 		screen = append(screen, newfield)
 
 		// And demonstrate that we can position to the full width, too.
-		newfield = go3270.Field{Row: i, Col: cols - 5, Content: "<**>"}
+		newfield = ibmterm.Field{Row: i, Col: cols - 5, Content: "<**>"}
 		screen = append(screen, newfield)
 	}
 
 	// And an input field on the last row, to make sure field buffer address
 	// decoding works on larger screens.
-	newfield := go3270.Field{Row: rows - 1, Col: 0,
-		Content: "Enter data here:", Color: go3270.Pink, Intense: true}
+	newfield := ibmterm.Field{Row: rows - 1, Col: 0,
+		Content: "Enter data here:", Color: ibmterm.Pink, Intense: true}
 	screen = append(screen, newfield)
-	newfield = go3270.Field{Row: rows - 1, Col: 17, Name: "inputdata",
+	newfield = ibmterm.Field{Row: rows - 1, Col: 17, Name: "inputdata",
 		Write: true}
 	screen = append(screen, newfield)
-	newfield = go3270.Field{Row: rows - 1, Col: cols - 1} // "stop" field
+	newfield = ibmterm.Field{Row: rows - 1, Col: cols - 1} // "stop" field
 	screen = append(screen, newfield)
 
 	fieldValues := map[string]string{
@@ -100,35 +100,34 @@ func bigscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 		fieldValues["errormsg"] = fmt.Sprintf("You said: %s", data.(string))
 	}
 
-	resp, err := go3270.HandleScreenAlt(
+	resp, err := ibmterm.HandleScreen(
 		screen,      // the screen to display
 		nil,         // (no) rules to enforce
 		fieldValues, // pre-populated values in fields
-		[]go3270.AID{ // keys we accept -- validating
-			go3270.AIDEnter,
+		[]ibmterm.Key{ // keys we accept -- validating
+			ibmterm.KeyEnter,
 		},
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
 		},
 		"errormsg", // name of field to put error messages in
 		rows-1, 18, // cursor coordinates
-		conn,               // network connection
-		devinfo,            // device info for alternate screen size support
-		devinfo.Codepage(), // client code page
+		conn,    // network connection
+		devinfo, // the terminal
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDEnter:
+	switch resp.Key {
+	case ibmterm.KeyEnter:
 		// Re-run current transaction, echoing back input
 		return bigscreen, resp.Values["inputdata"], err
-	case go3270.AIDPF1:
+	case ibmterm.KeyF1:
 		// Go to default screen size transaction
 		return normalscreen, nil, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// Exit
 		return nil, nil, nil
 	default:

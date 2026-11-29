@@ -11,10 +11,10 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
 )
 
-var normallayout = go3270.Screen{
+var normallayout = ibmterm.Screen{
 	{Row: 0, Col: 28, Intense: true, Content: "3270 Screen Size Example"},
 
 	{Row: 2, Col: 0,
@@ -37,21 +37,21 @@ var normallayout = go3270.Screen{
 	{Row: 6, Col: 28, Content: "(but currently using 80)"},
 
 	{Row: 8, Col: 0, Content: "To visit a large sized screen, press"},
-	{Row: 8, Col: 37, Content: "PF1", Color: go3270.Yellow, Intense: true},
+	{Row: 8, Col: 37, Content: "PF1", Color: ibmterm.Yellow, Intense: true},
 
 	{Row: 9, Col: 0, Content: "To exit and disconnect, press"},
-	{Row: 9, Col: 30, Content: "PF3", Color: go3270.Yellow, Intense: true},
+	{Row: 9, Col: 30, Content: "PF3", Color: ibmterm.Yellow, Intense: true},
 
 	// a blank field for error messages
-	{Row: 11, Col: 0, Intense: true, Color: go3270.Red, Name: "errormsg"},
+	{Row: 11, Col: 0, Intense: true, Color: ibmterm.Red, Name: "errormsg"},
 }
 
 // normalscreen transaction shows a default 24x80 screen. PF1 goes back to
 // bigscreen and PF3 exits.
-func normalscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
-	go3270.Tx, any, error) {
+func normalscreen(conn net.Conn, devinfo ibmterm.Terminal, data any) (
+	ibmterm.Tx, any, error) {
 
-	rows, cols := devinfo.AltDimensions()
+	rows, cols := devinfo.Size()
 	termtype := devinfo.TerminalType()
 	codepage := "(unknown)"
 	if devinfo.Codepage() != nil {
@@ -59,19 +59,19 @@ func normalscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 	}
 
 	// Make a local copy of the screen definition that we can append lines to.
-	screen := make(go3270.Screen, len(normallayout))
+	screen := make(ibmterm.Screen, len(normallayout))
 	copy(screen, normallayout)
 
 	// We'll start writing "data lines" at row 13 up to 24
 	for i := 13; i < 24; i++ {
-		newfield := go3270.Field{Row: i, Col: 0,
+		newfield := ibmterm.Field{Row: i, Col: 0,
 			Content: fmt.Sprintf("This is data row %d.", i-12)}
 		if i == 23 {
 			newfield.Content += " (The last.)"
 		}
 		screen = append(screen, newfield)
 
-		newfield = go3270.Field{Row: i, Col: 80 - 5, Content: "<**>"}
+		newfield = ibmterm.Field{Row: i, Col: 80 - 5, Content: "<**>"}
 		screen = append(screen, newfield)
 	}
 
@@ -82,31 +82,29 @@ func normalscreen(conn net.Conn, devinfo go3270.DevInfo, data any) (
 		"cols":     strconv.Itoa(cols),
 	}
 
-	// We can call the old HandleScreen(), or we could have used the new
-	// HandleScreenAlt() and provided a nil DevInfo.
-	resp, err := go3270.HandleScreen(
+	resp, err := ibmterm.HandleScreen(
 		screen,      // the screen to display
 		nil,         // (no) rules to enforce
 		fieldValues, // pre-populated values in fields
 		nil,         // keys we accept -- validating
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
 		},
 		"errormsg", // name of field to put error messages in
 		1, 1,       // cursor coordinates
-		conn,               // network connection
-		devinfo.Codepage(), // client code page
+		conn,    // network connection
+		devinfo, // the terminal
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDPF1:
+	switch resp.Key {
+	case ibmterm.KeyF1:
 		// Go to big screen size transaction
 		return bigscreen, nil, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// Exit
 		return nil, nil, nil
 	default:

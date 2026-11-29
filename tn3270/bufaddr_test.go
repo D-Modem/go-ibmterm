@@ -4,7 +4,7 @@
 // root).  D-Modem's changes: Copyright (C) 2026 D-Modem Authors, under
 // the AGPL-3.0-only (LICENSE).
 
-package go3270
+package tn3270
 
 import (
 	"testing"

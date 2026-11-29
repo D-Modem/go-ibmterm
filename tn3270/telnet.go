@@ -4,44 +4,28 @@
 // root).  D-Modem's changes: Copyright (C) 2026 D-Modem Authors, under
 // the AGPL-3.0-only (LICENSE).
 
-package go3270
+package tn3270
 
 import (
 	"errors"
 	"fmt"
+	"github.com/D-Modem/go-ibmterm"
 	"net"
 	"os"
 	"regexp"
+	"strings"
 	"time"
 )
 
-// DevInfo provides information about the terminal that is connected.
+// DevInfo is a connected 3270. It is an ibmterm.Terminal, with the
+// features that only a 3270 has.
 //
-// 3270 terminals operate at a default screen size of 24 rows that are 80
-// columns wide. The normal "Write/Erase" datastream command always writes to
-// the default 24x80 buffer. But some terminals support more rows and/or
-// columns, and the alternate sized buffer may be written to with the
-// "Write/Erase Alternate" command.
+// A 3270 has a default screen of 24 rows and 80 columns, and an alternate
+// screen that can be larger. Terminal.Size is the alternate screen size,
+// and WriteScreen always writes to the alternate screen (with Erase/Write
+// Alternate, or Erase/Write on a 24x80 screen).
 type DevInfo interface {
-	// AltDimensions returns the number or rows and columns on the alternate
-	// screen size.
-	AltDimensions() (rows, cols int)
-
-	// TerminalType reports the terminal-provided identification string. All
-	// modern tn3270 clients will report one of the IBM-3278 models (-2, -3,
-	// -4, or -5), or IBM-DYNAMIC if the alternate screen size isn't one of
-	// the fixed sizes of the 3278 models. This string is purely
-	// informational; the actual size of the alternate screen is available
-	// from AltDimensions().
-	TerminalType() string
-
-	// Codepage is the Codepage interface that implements the EBCDIC
-	// translation for the detected code page for the terminal, if supported.
-	// This may be nil if the client code page is unknown. Whenever calling
-	// the screen functions, always pass the value returned by this Codepage()
-	// function in the ScreenOpts (nil is allowed to default to the global
-	// default codepage).
-	Codepage() Codepage
+	ibmterm.Terminal
 
 	// SupportsGE returns true if the client indicated it supports graphic
 	// escape to code page 310.
@@ -70,10 +54,6 @@ type DevInfo interface {
 	// reply, which means it takes graphics segments: vector graphics in
 	// Object Picture structured fields.
 	SupportsVectorGraphics() bool
-
-	// Private version of AltDimensions() so callers can't fake us out; only
-	// real implementations returned by NegotiateTelnet() will work.
-	altDimensions() (rows, cols int)
 }
 
 const (
@@ -334,7 +314,7 @@ var modelRegex = regexp.MustCompile(`^IBM-\d{4}-([2-5])`)
 func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 	var rows, cols, cpid int
 	var hasGE bool
-	var codepage Codepage
+	var codepage ibmterm.Codepage
 	var isx3270 bool
 
 	// tn3270e restricts to a small list of valid models, but since we're
@@ -485,13 +465,13 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 		isx3270 = getRPQNames(append([]byte{0x81}, r...))
 	}
 
-	if cpfunc, ok := codepageToFunction[cpid]; ok {
-		codepage = cpfunc()
+	if cp := ibmterm.CodepageByID(cpid); cp != nil {
+		codepage = cp
 
 		// But if x3270 family, assume that this is really the default
 		// "bracket" codepage, which reports as 37, not true CP37.
 		if cpid == 37 && isx3270 {
-			codepage = CodepageBracket()
+			codepage = ibmterm.CodepageBracket()
 		}
 	} else {
 		// nil codepage will be accepted in ScreenOpts to default to the
@@ -785,16 +765,27 @@ func telnetReadN(conn net.Conn, n int) ([]byte, error) {
 type deviceInfo struct {
 	rows, cols   int
 	termtype     string
-	codepage     Codepage
+	codepage     ibmterm.Codepage
 	hasGE        bool
 	replies      map[byte][]byte // query replies by QCODE, from the QCODE on
 	cellW, cellH int             // the default character cell, in pels
 	symbols      *SymbolSets
 }
 
-// AltDimensions returns the rows and columns of the alternate screen.
-func (d *deviceInfo) AltDimensions() (rows, cols int) {
+// Kind returns ibmterm.Kind3270.
+func (d *deviceInfo) Kind() ibmterm.Kind { return ibmterm.Kind3270 }
+
+// Size returns the rows and columns of the alternate screen.
+func (d *deviceInfo) Size() (rows, cols int) {
 	return d.rows, d.cols
+}
+
+// Color tells if the 3270 shows colors: a 3279, an extended (-E) type, or
+// IBM-DYNAMIC.
+func (d *deviceInfo) Color() bool {
+	t := strings.ToUpper(d.termtype)
+	return strings.HasPrefix(t, "IBM-3279") || strings.HasSuffix(t, "-E") ||
+		strings.HasPrefix(t, "IBM-DYNAMIC")
 }
 
 // TerminalType returns the terminal type the client reported.
@@ -802,13 +793,8 @@ func (d *deviceInfo) TerminalType() string {
 	return d.termtype
 }
 
-// altDimensions is the private AltDimensions; see DevInfo.
-func (d *deviceInfo) altDimensions() (rows, cols int) {
-	return d.rows, d.cols
-}
-
 // Codepage returns the client's code page, or nil if it is unknown.
-func (d *deviceInfo) Codepage() Codepage {
+func (d *deviceInfo) Codepage() ibmterm.Codepage {
 	return d.codepage
 }
 

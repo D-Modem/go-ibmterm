@@ -13,7 +13,8 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
+	"github.com/D-Modem/go-ibmterm/tn3270"
 )
 
 // main listens on port 3270 and handles each connection in its own goroutine.
@@ -38,13 +39,13 @@ func handle(conn net.Conn) {
 	defer conn.Close()
 
 	// Always begin new connection by negotiating the telnet options
-	devinfo, err := go3270.NegotiateTelnet(conn)
+	devinfo, err := tn3270.NegotiateTelnet(conn)
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 
-	err = go3270.RunTransactions(conn, devinfo, bigscreen, nil)
+	err = ibmterm.RunTransactions(conn, devinfo, bigscreen, nil)
 	if err != nil {
 		fmt.Println(err)
 	}

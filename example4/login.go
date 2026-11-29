@@ -5,7 +5,7 @@
 // the AGPL-3.0-only (LICENSE).
 
 // This example demonstrates using the RunTransactions() approach to
-// structuring a go3270 application.
+// structuring a go-ibmterm application.
 
 // This file contains the login and user registration transactions.
 
@@ -14,7 +14,7 @@ package main
 import (
 	"net"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
 )
 
 const loginUsername = "username"
@@ -23,29 +23,29 @@ const loginPasswordConf = "password confirmation"
 const loginName = "name"
 const loginErr = "errormsg"
 
-var loginScreen = go3270.Screen{
+var loginScreen = ibmterm.Screen{
 	{Row: 0, Col: 37, Intense: true, Content: "Logon"},
 	{Row: 2, Col: 0,
-		Content: "Welcome to the go3270 example application. Please log on."},
+		Content: "Welcome to the go-ibmterm example application. Please log on."},
 
 	// Username
-	{Row: 4, Col: 0, Content: "Username . . .", Color: go3270.Green},
+	{Row: 4, Col: 0, Content: "Username . . .", Color: ibmterm.Green},
 	{Row: 4, Col: 15, Name: loginUsername, Write: true,
-		Highlighting: go3270.Underscore, Color: go3270.Turquoise},
+		Highlighting: ibmterm.Underscore, Color: ibmterm.Turquoise},
 	{Row: 4, Col: 24, Autoskip: true}, // field "stop" character
 
 	// Password
-	{Row: 5, Col: 0, Content: "Password . . .", Color: go3270.Green},
+	{Row: 5, Col: 0, Content: "Password . . .", Color: ibmterm.Green},
 	{Row: 5, Col: 15, Name: loginPassword, Write: true, Hidden: true},
 	{Row: 5, Col: 79}, // field "stop" character
 
 	// Registration instructions
 	{Row: 7, Col: 0, Content: "If you don't yet have an account, press"},
-	{Row: 7, Col: 40, Content: "PF5", Color: go3270.White, Intense: true},
+	{Row: 7, Col: 40, Content: "PF5", Color: ibmterm.White, Intense: true},
 	{Row: 7, Col: 44, Content: "to register a new account."},
 
 	// Error message
-	{Row: 21, Col: 0, Name: loginErr, Color: go3270.Red, Intense: true},
+	{Row: 21, Col: 0, Name: loginErr, Color: ibmterm.Red, Intense: true},
 
 	// Key legend
 	{Row: 23, Col: 1, Content: "F1=Help"},
@@ -53,15 +53,15 @@ var loginScreen = go3270.Screen{
 	{Row: 23, Col: 27, Content: "F5=Register"},
 }
 
-var loginScreenRules = go3270.Rules{
-	loginUsername: {Validator: go3270.NonBlank},
-	loginPassword: {Validator: go3270.NonBlank, Reset: true},
+var loginScreenRules = ibmterm.Rules{
+	loginUsername: {Validator: ibmterm.NonBlank},
+	loginPassword: {Validator: ibmterm.NonBlank, Reset: true},
 }
 
 // login transaction accepts a string value in data if the login screen
 // should be initialized with an error message.
-func (sess *session) login(conn net.Conn, devinfo go3270.DevInfo,
-	data any) (go3270.Tx, any, error) {
+func (sess *session) login(conn net.Conn, devinfo ibmterm.Terminal,
+	data any) (ibmterm.Tx, any, error) {
 
 	fieldValues := make(map[string]string)
 
@@ -71,35 +71,35 @@ func (sess *session) login(conn net.Conn, devinfo go3270.DevInfo,
 		}
 	}
 
-	resp, err := go3270.HandleScreen(
-		loginScreen,                   // the screen to display
-		loginScreenRules,              // the rules to enforce
-		fieldValues,                   // pre-populated values in fields
-		[]go3270.AID{go3270.AIDEnter}, // keys we accept -- validating
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
-			go3270.AIDPF5,
-			go3270.AIDClear},
+	resp, err := ibmterm.HandleScreen(
+		loginScreen,                     // the screen to display
+		loginScreenRules,                // the rules to enforce
+		fieldValues,                     // pre-populated values in fields
+		[]ibmterm.Key{ibmterm.KeyEnter}, // keys we accept -- validating
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
+			ibmterm.KeyF5,
+			ibmterm.KeyClear},
 		loginErr, // name of field to put error messages in
 		4, 16,    // cursor coordinates
 		conn,
-		devinfo.Codepage())
+		devinfo)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDClear:
+	switch resp.Key {
+	case ibmterm.KeyClear:
 		// re-run the transaction with empty values
 		return sess.login, nil, nil
-	case go3270.AIDPF1:
+	case ibmterm.KeyF1:
 		// Display help transaction, then return to this transaction
 		return help(sess.login), nil, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// User wants to quit; return no next transaction
 		return nil, nil, nil
-	case go3270.AIDPF5:
+	case ibmterm.KeyF5:
 		// Send user to registration transaction
 		return sess.newuser, nil, nil
 	}
@@ -125,45 +125,45 @@ func (sess *session) login(conn net.Conn, devinfo go3270.DevInfo,
 	return sess.mainmenu, nil, nil
 }
 
-var newuserScreen = go3270.Screen{
+var newuserScreen = ibmterm.Screen{
 	{Row: 0, Col: 30, Intense: true, Content: "New User Registration"},
 	{Row: 2, Col: 0,
 		Content: "Please provide your user registration details."},
 
 	// Username
-	{Row: 4, Col: 0, Content: "Username . . .", Color: go3270.Green},
+	{Row: 4, Col: 0, Content: "Username . . .", Color: ibmterm.Green},
 	{Row: 4, Col: 15, Name: loginUsername, Write: true,
-		Highlighting: go3270.Underscore, Color: go3270.Turquoise},
+		Highlighting: ibmterm.Underscore, Color: ibmterm.Turquoise},
 	{Row: 4, Col: 24, Autoskip: true}, // field "stop" character
 
 	// Password
-	{Row: 5, Col: 0, Content: "Password . . .", Color: go3270.Green},
+	{Row: 5, Col: 0, Content: "Password . . .", Color: ibmterm.Green},
 	{Row: 5, Col: 15, Name: loginPassword, Write: true, Hidden: true},
 	{Row: 5, Col: 79, Autoskip: true}, // field "stop" character
 
 	// Password
-	{Row: 6, Col: 0, Content: "Confirm Pass .", Color: go3270.Green},
+	{Row: 6, Col: 0, Content: "Confirm Pass .", Color: ibmterm.Green},
 	{Row: 6, Col: 15, Name: loginPasswordConf, Write: true, Hidden: true},
 	{Row: 6, Col: 79, Autoskip: true}, // field "stop" character
 
 	// Name
-	{Row: 7, Col: 0, Content: "Name . . . . .", Color: go3270.Green},
+	{Row: 7, Col: 0, Content: "Name . . . . .", Color: ibmterm.Green},
 	{Row: 7, Col: 15, Name: loginName, Write: true,
-		Highlighting: go3270.Underscore, Color: go3270.Turquoise},
+		Highlighting: ibmterm.Underscore, Color: ibmterm.Turquoise},
 	{Row: 7, Col: 46, Autoskip: true}, // field "stop" character
 
 	// Error message
-	{Row: 21, Col: 0, Name: loginErr, Color: go3270.Red, Intense: true},
+	{Row: 21, Col: 0, Name: loginErr, Color: ibmterm.Red, Intense: true},
 
 	// Key legend
 	{Row: 23, Col: 1, Content: "F1=Help"},
 	{Row: 23, Col: 14, Content: "F3=Exit"},
 }
 
-var newuserScreenRules = go3270.Rules{
-	loginUsername:     {Validator: go3270.NonBlank},
-	loginPassword:     {Validator: go3270.NonBlank, Reset: true},
-	loginPasswordConf: {Validator: go3270.NonBlank, Reset: true},
+var newuserScreenRules = ibmterm.Rules{
+	loginUsername:     {Validator: ibmterm.NonBlank},
+	loginPassword:     {Validator: ibmterm.NonBlank, Reset: true},
+	loginPasswordConf: {Validator: ibmterm.NonBlank, Reset: true},
 }
 
 // newuserData is the data that can be passed into the newuser transaction
@@ -176,8 +176,8 @@ type newuserData struct {
 // newuser transaction shows the registration screen and creates the user, going
 // to the main menu on success. It accepts a newuserData value in data to
 // pre-fill the screen and show an error message.
-func (sess *session) newuser(conn net.Conn, devinfo go3270.DevInfo, data any) (
-	go3270.Tx, any, error) {
+func (sess *session) newuser(conn net.Conn, devinfo ibmterm.Terminal, data any) (
+	ibmterm.Tx, any, error) {
 
 	fieldValues := make(map[string]string)
 
@@ -189,32 +189,32 @@ func (sess *session) newuser(conn net.Conn, devinfo go3270.DevInfo, data any) (
 		}
 	}
 
-	resp, err := go3270.HandleScreen(
-		newuserScreen,                 // the screen to display
-		newuserScreenRules,            // the rules to enforce
-		fieldValues,                   // pre-populated values in fields
-		[]go3270.AID{go3270.AIDEnter}, // keys we accept -- validating
-		[]go3270.AID{ // keys we accept -- non-validating
-			go3270.AIDPF1,
-			go3270.AIDPF3,
-			go3270.AIDClear,
+	resp, err := ibmterm.HandleScreen(
+		newuserScreen,                   // the screen to display
+		newuserScreenRules,              // the rules to enforce
+		fieldValues,                     // pre-populated values in fields
+		[]ibmterm.Key{ibmterm.KeyEnter}, // keys we accept -- validating
+		[]ibmterm.Key{ // keys we accept -- non-validating
+			ibmterm.KeyF1,
+			ibmterm.KeyF3,
+			ibmterm.KeyClear,
 		},
 		loginErr, // name of field to put error messages in
 		4, 16,    // cursor coordinates
 		conn,
-		devinfo.Codepage())
+		devinfo)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	switch resp.AID {
-	case go3270.AIDClear:
+	switch resp.Key {
+	case ibmterm.KeyClear:
 		// Re-run transaction with empty values
 		return sess.newuser, nil, nil
-	case go3270.AIDPF1:
+	case ibmterm.KeyF1:
 		// Display help screen, returning to this transaction after
 		return help(sess.newuser), nil, nil
-	case go3270.AIDPF3:
+	case ibmterm.KeyF3:
 		// User wants to cancel registration, go back to login screen.
 		return sess.login, nil, nil
 	}

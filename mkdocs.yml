@@ -1,20 +1,25 @@
 INHERIT: .site/mkdocs-base.yml
-# go3270's site, https://d-modem.github.io/go3270/: docs/ and the README
+# The site of go-ibmterm, https://d-modem.github.io/go-ibmterm/: docs/ and the README
 # with brand's shared theme and workflow (brand's docs/sites.md).
-# docs/api.md is made from the doc comments (cd tools/apiref && go run . ../.. ../../docs/api.md).
-site_name: D-Modem go3270
-site_description: A Go library for writing TN3270 servers
-site_url: https://d-modem.github.io/go3270/
-repo_url: https://github.com/D-Modem/go3270
-repo_name: D-Modem/go3270
+# docs/api*.md are made from the doc comments (see tools/apiref/main.go).
+site_name: D-Modem go-ibmterm
+site_description: A Go library to write TN3270 and TN5250 servers
+site_url: https://d-modem.github.io/go-ibmterm/
+repo_url: https://github.com/D-Modem/go-ibmterm
+repo_name: D-Modem/go-ibmterm
 docs_dir: .site/docs
 extra:
-  repo: go3270
+  repo: go-ibmterm
 nav:
   - Home: index.md
   - Usage: usage.md
+  - TN5250: tn5250.md
+  - Moving from go3270: migration.md
   - Code pages: codepages.md
   - Graphics and IND$FILE: graphics.md
-  - API reference: api.md
+  - API reference:
+      - ibmterm: api.md
+      - tn3270: api-tn3270.md
+      - tn5250: api-tn5250.md
   - References: references.md
   - Documentation index: README.md

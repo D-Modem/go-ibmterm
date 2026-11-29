@@ -5,7 +5,7 @@
 // the AGPL-3.0-only (LICENSE).
 
 // This example demonstrates using the RunTransactions() approach to
-// structuring a go3270 application.
+// structuring a go-ibmterm application.
 
 // This file contains the help transaction generator.
 
@@ -14,10 +14,10 @@ package main
 import (
 	"net"
 
-	"github.com/D-Modem/go3270"
+	"github.com/D-Modem/go-ibmterm"
 )
 
-var helpScreen = go3270.Screen{
+var helpScreen = ibmterm.Screen{
 	{Row: 0, Col: 45, Intense: true, Content: "Online Help"},
 
 	{Row: 2, Col: 0,
@@ -27,12 +27,12 @@ var helpScreen = go3270.Screen{
 	{Row: 4, Col: 0, Content: "and returns to the transaction that called it."},
 
 	{Row: 6, Col: 0, Content: "Press"},
-	{Row: 6, Col: 6, Content: "PF3", Color: go3270.White, Intense: true},
+	{Row: 6, Col: 6, Content: "PF3", Color: ibmterm.White, Intense: true},
 	{Row: 6, Col: 10,
 		Content: "to return to the transaction from which you came."},
 
 	// Error message
-	{Row: 21, Col: 0, Name: "errormsg", Color: go3270.Red, Intense: true},
+	{Row: 21, Col: 0, Name: "errormsg", Color: ibmterm.Red, Intense: true},
 
 	// Key legend
 	{Row: 23, Col: 1, Content: "F3=Exit"},
@@ -49,19 +49,19 @@ var helpScreen = go3270.Screen{
 // The help transaction has no need for any global or session state, so this
 // generator function for it is a stand-alone function and not a method on the
 // session.
-func help(returnTransaction go3270.Tx) go3270.Tx {
-	return func(conn net.Conn, devinfo go3270.DevInfo, data any) (
-		go3270.Tx, any, error) {
-		_, err := go3270.HandleScreen(
-			helpScreen,                  // the screen to display
-			nil,                         // (no) rules to enforce
-			nil,                         // pre-populated values in fields
-			[]go3270.AID{go3270.AIDPF3}, // keys we accept
+func help(returnTransaction ibmterm.Tx) ibmterm.Tx {
+	return func(conn net.Conn, devinfo ibmterm.Terminal, data any) (
+		ibmterm.Tx, any, error) {
+		_, err := ibmterm.HandleScreen(
+			helpScreen,                   // the screen to display
+			nil,                          // (no) rules to enforce
+			nil,                          // pre-populated values in fields
+			[]ibmterm.Key{ibmterm.KeyF3}, // keys we accept
 			nil,
 			"errormsg", // name of field to put error messages in
 			23, 79,     // cursor coordinates
 			conn,
-			devinfo.Codepage())
+			devinfo)
 		if err != nil {
 			return nil, nil, err
 		}

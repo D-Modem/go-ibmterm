@@ -1,3 +1,3 @@
-module github.com/D-Modem/go3270
+module github.com/D-Modem/go-ibmterm
 
 go 1.18

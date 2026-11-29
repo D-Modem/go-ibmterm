@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 D-Modem Authors
 
-package go3270
+package tn3270
 
 import (
 	"encoding/hex"
