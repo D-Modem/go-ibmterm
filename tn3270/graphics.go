@@ -465,6 +465,10 @@ type PictureOptions struct {
 	// Segment is the number of the first graphics segment (named "B001"
 	// on): pictures sent together need segments of their own. 1 if 0.
 	Segment int
+	// MaxSegment is the most bytes of drawing orders in one segment. Use
+	// AdvancedMaxSegment for Advanced mode. 0xFFBF (the most a two-byte
+	// length holds here) if 0.
+	MaxSegment int
 }
 
 // ImagePictures is Object Picture structured fields, for
@@ -477,7 +481,10 @@ type PictureOptions struct {
 // each in its own structured field, a bitmap into bands of rows if need
 // be.
 func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int, error) {
-	mix, first := o.Mix, o.Segment
+	mix, first, limit := o.Mix, o.Segment, o.MaxSegment
+	if limit <= 0 || limit > maxSegment {
+		limit = maxSegment
+	}
 	if mix == 0 {
 		mix = MixXor
 	}
@@ -515,7 +522,10 @@ func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int,
 		}
 		bpr := (cw + 7) / 8
 		// rows a band, each band an image of its own, under a segment
-		band := (maxSegment - 2 - 24) / (2 + bpr)
+		band := (limit - 2 - 24) / (2 + bpr)
+		if band < 1 {
+			band = 1
+		}
 		for r0 := top; r0 <= bottom; r0 += band {
 			r1 := min2(r0+band-1, bottom)
 			var b bytes.Buffer
@@ -542,7 +552,7 @@ func ImagePictures(x, y int, o PictureOptions, planes ...Bitmap) ([][]byte, int,
 	var segs [][]byte
 	var seg []byte
 	for _, part := range parts {
-		if len(seg) > 0 && len(seg)+len(part) > maxSegment {
+		if len(seg) > 0 && len(seg)+len(part) > limit {
 			segs = append(segs, seg)
 			seg = nil
 		}

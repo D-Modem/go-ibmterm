@@ -11,7 +11,7 @@ Wilson. [bbs](https://github.com/D-Modem/bbs) uses it for its 3270 and 5250
 callers.
 
 - One screen model (`ibmterm`): `ShowScreenOpts()`, `HandleScreen()`, `RunTransactions()` and keys by name
-- `tn3270`: telnet negotiation, screens larger than 24x80, query replies, programmed symbols, vector graphics, images and IND$FILE
+- `tn3270`: telnet negotiation, screens larger than 24x80, query replies, programmed symbols, vector graphics (Native and, experimental, Advanced), images and IND$FILE
 - `tn5250`: telnet negotiation with NEW-ENVIRON, 24x80 and 27x132 screens, colors and the 5250 keys
 - 31 EBCDIC code pages, detected from the client
 - `cmd/gfxtest` and `cmd/tn5250test`, servers to try the library on an emulator
@@ -34,7 +34,7 @@ program from go3270, refer to [docs/migration.md](docs/migration.md).
 
 The documentation is also a website, [d-modem.github.io/go-ibmterm](https://d-modem.github.io/go-ibmterm/), with reference pages made from the code.
 
-- [docs/](docs/README.md): usage, TN5250, code pages, graphics and IND$FILE, references
+- [docs/](docs/README.md): usage, TN5250, code pages, graphics and IND$FILE, Advanced graphics, references
 - [API reference](https://pkg.go.dev/github.com/D-Modem/go-ibmterm)
 - [Documentation style](docs/STYLE.md): the rules for ASD-STE100 Simplified Technical English
 

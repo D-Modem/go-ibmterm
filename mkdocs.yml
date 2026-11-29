@@ -17,6 +17,7 @@ nav:
   - Moving from go3270: migration.md
   - Code pages: codepages.md
   - Graphics and IND$FILE: graphics.md
+  - Advanced graphics: advanced-graphics.md
   - API reference:
       - ibmterm: api.md
       - tn3270: api-tn3270.md

@@ -10,6 +10,15 @@ The exported API of package `tn3270`, from its doc comments (the same text that 
 
 ```go
 const (
+	DDMSavePIF = "PCXFD001" // save the picture as a GDDM PIF file
+	DDMPrint   = "PCXFD002" // print the picture
+)
+```
+
+The names of the DDM files that tell the client what to do with the data that Transfer sends.
+
+```go
+const (
 	PlaneBlue  byte = 1
 	PlaneRed   byte = 2
 	PlaneGreen byte = 4
@@ -18,7 +27,43 @@ const (
 
 The planes of a triple-plane symbol set, for LoadPS.Plane.
 
+```go
+const AdvancedDOID uint16 = 0x0003
+```
+
+AdvancedDOID is the Destination/Origin ID that the Advanced session uses unless the caller sets another. It is the display port (0003) of the Port query reply (B3) that PCOMM sends. This value is an estimate.
+
+```go
+const AdvancedMaxMessage = 0xe00
+```
+
+AdvancedMaxMessage is the most bytes of one Advanced message: the 10 13 header and every field after it. The WSF command and the Destination/Origin field are not counted. PCOMM reads a message into a buffer of this size.
+
+```go
+const AdvancedMaxSegment = 0xfc00
+```
+
+AdvancedMaxSegment is the most bytes of drawing orders in one graphics segment in Advanced mode. Give it as PictureOptions.MaxSegment.
+
 ## Variables
+
+```go
+var (
+	// ErrAdvancedRejected is the error when the client refuses a message
+	// with an Exception/Status field (0F22).
+	ErrAdvancedRejected = errors.New("tn3270: the client rejected the Advanced graphics message")
+	// ErrAdvancedProtocol is the error when a reply is not as the
+	// Advanced protocol says.
+	ErrAdvancedProtocol = errors.New("tn3270: Advanced graphics protocol error")
+	// ErrAdvancedInterrupted is the error when the client sends an AID
+	// that is not a structured field (for example, the user pressed a key)
+	// while the server waits for a reply.
+	ErrAdvancedInterrupted = errors.New("tn3270: a key came while waiting for the Advanced graphics reply")
+	// ErrAdvancedTimeout is the error when no reply comes in time. The
+	// client is possibly not in Advanced mode.
+	ErrAdvancedTimeout = errors.New("tn3270: no Advanced graphics reply")
+)
+```
 
 ```go
 var (
@@ -49,6 +94,14 @@ var ErrUnknownTerminal = errors.New("unknown terminal type")
 ErrUnknownTerminal indicates the client did not identify itself as an IBM-3277, 3278, 3279, or IBM-DYNAMIC model. All modern tn3270 clients should report as IBM-3278 models or IBM-DYNAMIC.
 
 ## Functions
+
+### ClearField
+
+```go
+func ClearField() []byte
+```
+
+ClearField is an Object Control structured field (0F11) that clears the graphics (control 0A), from its ID on. Put it in front of a picture's fields to draw on a clear window.
 
 ### DFTBufferSize
 
@@ -110,6 +163,14 @@ func SendFileDFT(conn net.Conn, dev DevInfo, r io.Reader, timeout time.Duration)
 
 SendFileDFT sends r to the client (an IND$FILE GET).  It returns the bytes sent; the closing message (DFTMessage) is the caller's to send.
 
+### SplitPictureFields
+
+```go
+func SplitPictureFields(fields ...[]byte) ([][]byte, error)
+```
+
+SplitPictureFields cuts each Object Picture field (0F10, from its ID on) that holds a whole element and is too long for one message into pieces: first (flags 80), middle (00) and last (40). Each piece fits in a message with the header. It returns the other fields as they are.
+
 ### UnNegotiateTelnet
 
 ```go
@@ -127,6 +188,107 @@ func WriteStructuredFields(conn net.Conn, fields ...[]byte) error
 WriteStructuredFields sends a Write Structured Field command with the given structured fields. Each field is given from its SFID on; its length is put in front of it.
 
 ## Types
+
+### Advanced
+
+```go
+type Advanced struct {
+
+	// DOID is the Destination/Origin ID (AdvancedDOID if 0).
+	DOID uint16
+	// Extended sets the extended mode bit (byte 6, 0x08) in each header.
+	Extended bool
+	// NoAck asks the client not to acknowledge each message of a
+	// picture. With NoAck false, the server waits for an acknowledgement
+	// after each message but the last.
+	NoAck bool
+	// Timeout is how long to wait for a reply (10 seconds if 0).
+	Timeout time.Duration
+	// contains filtered or unexported fields
+}
+```
+
+Advanced is an Advanced graphics session on a TN3270 connection. Make it with NewAdvanced. Do not use it from two goroutines at the same time.
+
+#### NewAdvanced
+
+```go
+func NewAdvanced(conn net.Conn) *Advanced
+```
+
+NewAdvanced returns an Advanced graphics session on conn, a connection that NegotiateTelnet set up. It sends nothing.
+
+#### Advanced.GraphicColors
+
+```go
+func (a *Advanced) GraphicColors() Palette
+```
+
+GraphicColors is the client's graphics colors from its Advanced Graphic Color query reply (B4), or the 8 base colors if it sent none.
+
+#### Advanced.Ports
+
+```go
+func (a *Advanced) Ports() []uint16
+```
+
+Ports is the port IDs in the client's Port query replies (B3), in the order received. The display is usually port 0003. Use one as DOID.
+
+#### Advanced.Query
+
+```go
+func (a *Advanced) Query() error
+```
+
+Query asks the client for its Advanced query replies (Read Partition, Query, in the envelope) and keeps them. It returns ErrAdvancedTimeout if no reply comes: the client is possibly not set to Advanced mode.
+
+#### Advanced.QueryReplies
+
+```go
+func (a *Advanced) QueryReplies(q byte) [][]byte
+```
+
+QueryReplies is every Advanced query reply with QCODE q (the client sends some, such as Port, more than once), each from the QCODE on.
+
+#### Advanced.QueryReply
+
+```go
+func (a *Advanced) QueryReply(q byte) []byte
+```
+
+QueryReply is the client's first Advanced query reply with QCODE q, from the QCODE on; nil if it sent none or Query was not called.
+
+#### Advanced.Reset
+
+```go
+func (a *Advanced) Reset() error
+```
+
+Reset sends Erase/Reset (03): each graphics instance of the session starts again.
+
+#### Advanced.SendPicture
+
+```go
+func (a *Advanced) SendPicture(fields ...[]byte) error
+```
+
+SendPicture sends structured fields (from their ID on: Object Picture fields from ImagePictures, Object Control, Object Data) in as few messages as it can. It cuts long pictures with SplitPictureFields. The last message asks the client to repaint. Unless NoAck is true, it waits for an acknowledgement of each message before the last.
+
+#### Advanced.Status
+
+```go
+func (a *Advanced) Status() uint16
+```
+
+Status is the status word of the last reply of the client: 0 if all was correct, 0x0100 if the client found a bad sequence number and started again with the number that the server sent.
+
+#### Advanced.Transfer
+
+```go
+func (a *Advanced) Transfer(name string, data []byte) error
+```
+
+Transfer sends data to the client as the DDM file name: DDMSavePIF to save it as a GDDM PIF file, DDMPrint to print it. It opens the file, sends the data in as many inserts as it needs, and closes the file. Data is the bytes that a GDDM host sends for a picture; which form the client expects is not known for certain.
 
 ### Bitmap
 
@@ -146,6 +308,25 @@ func DitherBitmaps(img image.Image, p Palette) []Bitmap
 ```
 
 DitherBitmaps is img in the palette's colors (Floyd-Steinberg error diffusion), a Bitmap a color, each pel in one at most, black pels in none (the background shows): for ImagePictures with MixOverpaint, which draws them a pel for a pixel.
+
+### DDMError
+
+```go
+type DDMError struct {
+	Verb byte   // 0x00 Open, 0x47 Insert, 0x41 Close
+	Code uint16 // the client's error code
+}
+```
+
+DDMError is the error when the client refuses a DDM request (the save or print of a picture). Code is the client's error code: 0x0100 unknown name, 0x0200 already open or not open, 0x4000 cancelled, 0x4700 write not complete, 0x6000 not supported.
+
+#### DDMError.Error
+
+```go
+func (e *DDMError) Error() string
+```
+
+Error gives the DDM verb and the error code in words.
 
 ### DevInfo
 
@@ -304,6 +485,10 @@ type PictureOptions struct {
 	// Segment is the number of the first graphics segment (named "B001"
 	// on): pictures sent together need segments of their own. 1 if 0.
 	Segment int
+	// MaxSegment is the most bytes of drawing orders in one segment. Use
+	// AdvancedMaxSegment for Advanced mode. 0xFFBF (the most a two-byte
+	// length holds here) if 0.
+	MaxSegment int
 }
 ```
 

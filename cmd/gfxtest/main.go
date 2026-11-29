@@ -10,6 +10,11 @@
 //
 //	go run ./cmd/gfxtest -addr :3270 -image photo.png -log gfxtest.log
 //
+// With -advanced, the graphics go in the Advanced protocol (the "10 13"
+// envelope after a Destination/Origin field), and choice A asks for the
+// Advanced query replies. This is experimental: a server cannot yet tell
+// if the client is set to Advanced mode, so only the flag turns it on.
+//
 // Connect an emulator with host graphics on (IBM PCOMM: Session
 // Parameters > Graphics), to the address, and choose a test.
 package main
@@ -17,6 +22,7 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"image"
@@ -42,6 +48,9 @@ var (
 	logFile   = flag.String("log", "", "the trace's file (default: stderr)")
 	verbose   = flag.Bool("v", false, "hex dump every record (not only graphics and replies)")
 	preview   = flag.String("preview", "", "a directory to write each picture sent to, as a PNG: what it should look like")
+	advanced  = flag.Bool("advanced", false, "send graphics in the Advanced protocol (PCOMM Host Graphics: Advanced); experimental")
+	doid      = flag.Uint("doid", uint(tn3270.AdvancedDOID), "the Destination/Origin ID for -advanced")
+	noAck     = flag.Bool("noack", false, "with -advanced: do not ask the client to acknowledge each message")
 )
 
 var logger = log.New(os.Stderr, "", log.Ltime|log.Lmicroseconds)
@@ -93,6 +102,7 @@ type settings struct {
 type sess struct {
 	c        *traceConn
 	dev      tn3270.DevInfo
+	adv      *tn3270.Advanced // nil without -advanced
 	rows     int
 	cols     int
 	cellW    int
@@ -116,6 +126,11 @@ func session(c *traceConn) {
 		return
 	}
 	s := &sess{c: c, dev: dev, set: settings{origin: "C", row: 4, col: 2, size: "M", mix: "X", order: "A"}}
+	if *advanced {
+		s.adv = tn3270.NewAdvanced(c)
+		s.adv.DOID = uint16(*doid)
+		s.adv.NoAck = *noAck
+	}
 	s.rows, s.cols = dev.Size()
 	if s.rows == 0 {
 		s.rows, s.cols = 24, 80
@@ -187,6 +202,7 @@ func (s *sess) menu() error {
 		text(5, 1, "1 Test pattern, one plane    2 Color bars, 3 planes    3 Color bars, 7 bitmaps", ibmterm.Green),
 		text(6, 1, "4 Corner markers (origin)    5 Image file    9 Ask for the replies not sent", ibmterm.Green),
 		text(7, 1, "6 Erase/Reset (clears graphics)   7 Send the hex below   8 Query replies, hex", ibmterm.Green),
+		text(8, 1, advLine(s.adv), ibmterm.Green),
 		text(9, 1, "Origin", ibmterm.Turquoise), text(9, 26, "C middle, B bottom left (y up both)", ibmterm.Blue),
 		text(10, 1, "At row, col", ibmterm.Turquoise), text(10, 30, "the picture's top left, in character cells", ibmterm.Blue),
 		text(11, 1, "Size", ibmterm.Turquoise), text(11, 26, "S small, M medium, L to the screen's edge", ibmterm.Blue),
@@ -250,11 +266,12 @@ func (s *sess) menu() error {
 	case "1", "2", "3", "4", "5":
 		return s.picture(choice)
 	case "6":
-		s.c.mark("Erase/Reset")
-		if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
-			return err
+		if err := s.reset(); err != nil {
+			return s.graphicsError(err)
 		}
 		s.msg = "Erase/Reset sent (03 00): the graphics should be gone"
+	case "A":
+		return s.advancedQuery()
 	case "7":
 		return s.sendHex(s.hex)
 	case "8":
@@ -265,6 +282,73 @@ func (s *sess) menu() error {
 	default:
 		s.msg = "No such test: " + choice
 	}
+	return nil
+}
+
+// advLine is the menu's line for the Advanced protocol: choice A with
+// -advanced, else how to turn it on.
+func advLine(a *tn3270.Advanced) string {
+	if a == nil {
+		return "Advanced protocol: off (start gfxtest with -advanced)"
+	}
+	return fmt.Sprintf("A Advanced query replies   (Advanced protocol on, DOID %04X)", a.DOID)
+}
+
+// reset sends Erase/Reset: in the Advanced envelope with -advanced, else
+// as a plain structured field.
+func (s *sess) reset() error {
+	s.c.mark("Erase/Reset")
+	if s.adv != nil {
+		return s.adv.Reset()
+	}
+	return tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00})
+}
+
+// sendGraphics sends a picture's structured fields: in Advanced messages
+// with -advanced, else in one Write Structured Field.
+func (s *sess) sendGraphics(note string, sfs [][]byte) error {
+	s.c.mark(note)
+	if s.adv != nil {
+		return s.adv.SendPicture(sfs...)
+	}
+	return tn3270.WriteStructuredFields(s.c, sfs...)
+}
+
+// graphicsError keeps the session open after an Advanced protocol error:
+// it logs the error, puts it in the message line and returns nil. Other
+// errors (the connection's) it returns.
+func (s *sess) graphicsError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, tn3270.ErrAdvancedRejected) || errors.Is(err, tn3270.ErrAdvancedProtocol) ||
+		errors.Is(err, tn3270.ErrAdvancedTimeout) || errors.Is(err, tn3270.ErrAdvancedInterrupted) {
+		logger.Printf("#%d %v", s.c.id, err)
+		s.msg = err.Error()
+		return nil
+	}
+	return err
+}
+
+// advancedQuery asks for the Advanced query replies and puts in the
+// message line how many came and the ports; the replies are in the log.
+func (s *sess) advancedQuery() error {
+	if s.adv == nil {
+		s.msg = "The Advanced protocol is off: start gfxtest with -advanced"
+		return nil
+	}
+	s.c.mark("Advanced query")
+	if err := s.adv.Query(); err != nil {
+		return s.graphicsError(err)
+	}
+	var qs []string
+	for _, q := range []byte{0x9d, 0x81, 0xb4, 0xb6, 0xb2, 0xb0, 0xb3, 0xb1} {
+		for _, r := range s.adv.QueryReplies(q) {
+			qs = append(qs, fmt.Sprintf("%02X", q))
+			logger.Printf("#%d Advanced query reply %02X %s: %s", s.c.id, q, qname(q), hex.EncodeToString(r))
+		}
+	}
+	s.msg = fmt.Sprintf("Advanced replies %s; ports %04X", strings.Join(qs, " "), s.adv.Ports())
 	return nil
 }
 
@@ -367,13 +451,11 @@ func (s *sess) show(caption string, x, y int, planes []tn3270.Bitmap) error {
 	scr = append(scr, input(s.rows-2, 1, 1, "x")...)
 	send := func(any) error {
 		if s.set.erase {
-			s.c.mark("Erase/Reset")
-			if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
-				return err
+			if err := s.reset(); err != nil {
+				return s.graphicsError(err)
 			}
 		}
-		s.c.mark("Object Picture")
-		return tn3270.WriteStructuredFields(s.c, sfs...)
+		return s.graphicsError(s.sendGraphics("Object Picture", sfs))
 	}
 	for {
 		o := s.opts()
@@ -394,9 +476,8 @@ func (s *sess) show(caption string, x, y int, planes []tn3270.Bitmap) error {
 		case ibmterm.KeyF5:
 			continue
 		case ibmterm.KeyF6:
-			s.c.mark("Erase/Reset")
-			if err := tn3270.WriteStructuredFields(s.c, []byte{0x03, 0x00}); err != nil {
-				return err
+			if err := s.reset(); err != nil {
+				return s.graphicsError(err)
 			}
 			continue
 		}
@@ -445,8 +526,7 @@ func (s *sess) corners() error {
 	o := s.opts()
 	o.CursorRow, o.CursorCol = s.rows-2, 12
 	o.PostSendCallback = func(any) error {
-		s.c.mark("Object Pictures: corners")
-		return tn3270.WriteStructuredFields(s.c, sfs...)
+		return s.graphicsError(s.sendGraphics("Object Pictures: corners", sfs))
 	}
 	_, err := ibmterm.ShowScreenOpts(scr, nil, s.c, o)
 	return err
@@ -537,6 +617,9 @@ func (s *sess) replies() error {
 // overpainted when mix says O, else exclusive or.
 func picture(x, y int, mix string, segment int, planes []tn3270.Bitmap) ([][]byte, error) {
 	o := tn3270.PictureOptions{Mix: tn3270.MixXor, Segment: segment}
+	if *advanced {
+		o.MaxSegment = tn3270.AdvancedMaxSegment
+	}
 	if mix == "O" {
 		o.Mix = tn3270.MixOverpaint
 	}
@@ -984,7 +1067,7 @@ var commands = map[byte]string{0xf1: "Write", 0xf5: "Erase/Write", 0x7e: "Erase/
 var sfNames = map[byte]string{0x00: "Read Partition", 0x01: "Read Partition (Query)", 0x02: "Set Reply Mode", 0x03: "Erase/Reset",
 	0x06: "Load Programmed Symbols", 0x09: "Set Window Origin", 0x0b: "Set Partition Characteristics", 0x0c: "Create Partition",
 	0x0d: "Destroy Partition", 0x0e: "Activate Partition", 0x40: "Outbound 3270DS", 0x80: "Outbound Text Header",
-	0x81: "Query Reply", 0x82: "Inbound 3270DS"}
+	0x81: "Query Reply", 0x82: "Inbound 3270DS", 0x10: "Advanced graphics header (10 13)", 0xd0: "Data Transfer (DDM)"}
 
 // describeOut is the log's line for a record sent: telnet in hex, or the
 // command, note and length, structured fields listed, the rest dumped with -v.
@@ -1071,7 +1154,8 @@ func structuredFields(b []byte, out bool) string {
 // sf0F names structured field 0F id (Object Picture, Object Data, ...); "?" if
 // unknown.
 func sf0F(id byte) string {
-	names := map[byte]string{0x10: "Object Picture", 0x11: "Object Data", 0x1f: "Exception/Status (?)",
+	names := map[byte]string{0x02: "Destination/Origin", 0x0f: "Object Data", 0x10: "Object Picture",
+		0x11: "Object Control", 0x1f: "Exception/Status (?)",
 		0x21: "Exception/Status", 0x22: "Inbound Object Picture"}
 	if n, ok := names[id]; ok {
 		return n
