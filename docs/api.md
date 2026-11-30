@@ -41,6 +41,14 @@ func RunTransactions(conn net.Conn, term Terminal, initial Tx,
 
 RunTransactions runs the transactions, starting with initial, until a transaction returns a nil next transaction or a non-nil error. data is the data for the initial transaction (it can be nil). term is the Terminal from tn3270.NegotiateTelnet or tn5250.NegotiateTelnet. It must not be nil.
 
+### ScreenSize
+
+```go
+func ScreenSize(opts ScreenOpts) (rows, cols int)
+```
+
+ScreenSize returns the number of rows and columns of the screen that ShowScreenOpts writes to with opts: Terminal.Size(), or the default screen size when opts.DefaultScreen is true. The default screen of a terminal that does not tell its size is 24x80, but not larger than Terminal.Size(). It returns 0, 0 if opts.Terminal is nil.
+
 ### SetCodepage
 
 ```go
@@ -709,8 +717,19 @@ Screen is the list of the Fields of a screen. No checking is performed for lack 
 type ScreenOpts struct {
 	// Terminal is the terminal from the telnet negotiation. It sets the
 	// data stream, the screen size and the default code page. It must not
-	// be nil. Field positions must be in the screen of Terminal.Size().
+	// be nil. Field positions must be in the screen of ScreenSize(opts):
+	// Terminal.Size(), or the default screen size when DefaultScreen is
+	// true.
 	Terminal Terminal
+
+	// DefaultScreen writes to the default screen and not to the
+	// alternate screen. Use it for screens that you made for 24x80 when
+	// the terminal is larger (for example a 3270 model 4, 43x80). On a
+	// 3270 the library sends Erase/Write, on a 5250 Clear Unit. When it
+	// is false, the library writes to the alternate screen (Erase/Write
+	// Alternate or Clear Unit Alternate) if it is larger than the
+	// default screen.
+	DefaultScreen bool
 
 	// Codepage is the code page for the text to and from the client. If
 	// it is nil, the code page of the Terminal applies. If that is also
@@ -723,7 +742,11 @@ type ScreenOpts struct {
 
 	// NoClear will send the data stream to the remote client without
 	// clearing the screen first. Existing data will be overlayed with
-	// the current screen.
+	// the current screen. The library clears the screen all the same
+	// when the screen size must change (DefaultScreen is not the same
+	// as for the last screen) or when the operator pressed the 3270
+	// Clear key: the Clear key erases the screen and can change it to
+	// the default size.
 	NoClear bool
 
 	// CursorRow is the row (0-based) of the cursor after the screen, when
@@ -764,7 +787,9 @@ type Terminal interface {
 
 	// Size is the number of rows and columns of the screen that
 	// ShowScreenOpts writes to. For a 3270 it is the alternate screen
-	// size, for a 5250 it is 24x80 or 27x132.
+	// size (for example 43x80 on a model 4), for a 5250 it is 24x80 or
+	// 27x132. When ScreenOpts.DefaultScreen is true, ShowScreenOpts
+	// writes to the default screen (see ScreenSize).
 	Size() (rows, cols int)
 
 	// Codepage is the EBCDIC code page of the client. It is nil if the

@@ -57,9 +57,10 @@ func (a aid) key() ibmterm.Key {
 
 // readResponse reads the client's response to a screen: the AID and, unless it
 // is Clear or a PA key, the cursor position and the values of the fields in fm.
-// The screen width comes from dev (80 if nil), and field data is decoded with
-// cp (the default codepage if nil).
-func readResponse(c net.Conn, fm fieldmap, dev *deviceInfo,
+// The screen is cols wide. Field data is decoded with cp (the default
+// codepage if nil). The Clear key is kept in dev (if not nil): the next
+// write must erase the screen.
+func readResponse(c net.Conn, fm fieldmap, dev *deviceInfo, cols int,
 	cp ibmterm.Codepage) (ibmterm.Response, error) {
 
 	var r ibmterm.Response
@@ -73,10 +74,11 @@ func readResponse(c net.Conn, fm fieldmap, dev *deviceInfo,
 	// TODO: actually, we should consume the 0xffef, but that will
 	// currently get taken care of in our next AID search.
 	if a == aidClear || a == aidPA1 || a == aidPA2 || a == aidPA3 {
+		if a == aidClear && dev != nil {
+			dev.cleared = true
+		}
 		return r, nil
 	}
-
-	cols := dev.cols
 
 	row, col, _, err := readPosition(c, cols)
 	if err != nil {

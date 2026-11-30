@@ -12,7 +12,6 @@ import (
 	"github.com/D-Modem/go-ibmterm"
 	"net"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -20,12 +19,24 @@ import (
 // DevInfo is a connected 3270. It is an ibmterm.Terminal, with the
 // features that only a 3270 has.
 //
-// A 3270 has a default screen of 24 rows and 80 columns, and an alternate
-// screen that can be larger. Terminal.Size is the alternate screen size,
-// and WriteScreen always writes to the alternate screen (with Erase/Write
-// Alternate, or Erase/Write on a 24x80 screen).
+// A 3270 has a default screen (24x80 on models 2 to 5) and an alternate
+// screen that can be larger (see ModelSizes). Terminal.Size is the
+// alternate screen size, and DefaultSize is the default screen size.
+// WriteScreen writes to the alternate screen with Erase/Write Alternate,
+// or to the default screen with Erase/Write when
+// ibmterm.ScreenOpts.DefaultScreen is true.
 type DevInfo interface {
 	ibmterm.Terminal
+
+	// DefaultSize is the number of rows and columns of the default
+	// screen: from the Implicit Partition query reply, else 24x80 (12x40
+	// or 12x80 on a model 1). It is never larger than Size.
+	DefaultSize() (rows, cols int)
+
+	// Model is the model number (1 to 5) in the terminal type, for
+	// example 4 for IBM-3278-4-E. It is 0 for IBM-DYNAMIC and for a
+	// terminal type with no model number.
+	Model() int
 
 	// SupportsGE returns true if the client indicated it supports graphic
 	// escape to code page 310.
@@ -303,8 +314,6 @@ func getTerminalType(conn net.Conn) (string, error) {
 	return string(buf[4 : n-2]), nil
 }
 
-var modelRegex = regexp.MustCompile(`^IBM-\d{4}-([2-5])`)
-
 // makeDeviceInfo finds out what the client supports after telnet
 // negotiation: it erases the screen into alternate mode, sends a Read
 // Partition Query (and a Query List for any replies the Summary lists that
@@ -312,39 +321,14 @@ var modelRegex = regexp.MustCompile(`^IBM-\d{4}-([2-5])`)
 // size, code page, graphic escape and symbol sets. A client that sends no
 // query reply within 3 seconds is taken to be 24x80.
 func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
-	var rows, cols, cpid int
+	var cpid int
 	var hasGE bool
 	var codepage ibmterm.Codepage
 	var isx3270 bool
 
-	// tn3270e restricts to a small list of valid models, but since we're
-	// not doing tn3270e, we are seeing a variety of model numbers. We'll
-	// generically handle anything claiming to be a -2, -3, -4, or -5 type.
-	//
-	// We'll default to known terminal sizes in case we don't get the
-	// structured field query response later.
-	modelresult := modelRegex.FindStringSubmatch(termtype)
-	if len(modelresult) == 2 {
-		switch modelresult[1] {
-		case "2":
-			rows = 24
-			cols = 80
-		case "3":
-			rows = 32
-			cols = 80
-		case "4":
-			rows = 43
-			cols = 80
-		case "5":
-			rows = 27
-			cols = 132
-		}
-	} else if termtype != "IBM-DYNAMIC" {
-		// If it's not a fixed-size type, it should be IBM-DYNAMIC. If it
-		// isn't, we don't know how to deal with it. We'll just fall back on a
-		// simple 24x80 assumption.
-		rows = 24
-		cols = 80
+	// A terminal type that has no model number and is not IBM-DYNAMIC is
+	// not known. It gets the sizes of a model 2 (24x80).
+	if ModelOf(termtype) == 0 && termtype != "IBM-DYNAMIC" {
 		termtype = "unknown (" + termtype + ")"
 	}
 
@@ -366,14 +350,6 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 		return nil, err
 	}
 
-	// the size when no Usable Area says: the model's, else 24x80
-	size := func() (int, int) {
-		if rows == 0 || cols == 0 {
-			return 24, 80
-		}
-		return rows, cols
-	}
-
 	// We'll use a timeout in case the client doesn't support/reply to our
 	// structured field query.
 	var aid [1]byte
@@ -384,8 +360,7 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 		// Timeout. In this case, we'll assume it's because the client didn't
 		// reply to our query command. In that case, we'll return whatever
 		// we're already assuming.
-		rows, cols = size()
-		return &deviceInfo{rows: rows, cols: cols, termtype: termtype}, nil
+		return newDeviceInfo(termtype, nil), nil
 	} else if err != nil {
 		return nil, err
 	}
@@ -395,8 +370,7 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 		// structured field queries? If we're not getting the kind of reply
 		// we're expecting, we'll return whatever we're already assuming.
 		flushConnection(conn, 50*time.Millisecond)
-		rows, cols = size()
-		return &deviceInfo{rows: rows, cols: cols, termtype: termtype}, nil
+		return newDeviceInfo(termtype, nil), nil
 	}
 
 	// There are an arbitrary number of query reply structured fields. We
@@ -447,12 +421,7 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 	var cellW, cellH int
 	var symbols *SymbolSets
 	if r, ok := replies[0x81]; ok {
-		buf := append([]byte{0x81}, r...)
-		var err error
-		if rows, cols, err = getUsableArea(buf); err != nil {
-			return nil, err
-		}
-		cellW, cellH = getCellSize(buf)
+		cellW, cellH = getCellSize(append([]byte{0x81}, r...))
 	}
 	if r, ok := replies[0x85]; ok {
 		buf := append([]byte{0x81}, r...)
@@ -479,10 +448,10 @@ func makeDeviceInfo(conn net.Conn, termtype string) (DevInfo, error) {
 		codepage = nil
 	}
 
-	rows, cols = size() // IBM-DYNAMIC with no Usable Area too
-	return &deviceInfo{rows: rows, cols: cols, termtype: termtype,
-		codepage: codepage, hasGE: hasGE, replies: replies,
-		cellW: cellW, cellH: cellH, symbols: symbols}, nil
+	d := newDeviceInfo(termtype, replies)
+	d.codepage, d.hasGE = codepage, hasGE
+	d.cellW, d.cellH, d.symbols = cellW, cellH, symbols
+	return d, nil
 }
 
 // getUsableArea processes the "Query Reply (Usable Area)" response to return
@@ -763,7 +732,12 @@ func telnetReadN(conn net.Conn, n int) ([]byte, error) {
 }
 
 type deviceInfo struct {
-	rows, cols   int
+	rows, cols   int // the alternate screen
+	defRows      int // the default screen
+	defCols      int
+	curRows      int  // the screen that the terminal shows now: the
+	curCols      int  // size of the last Erase/Write or Erase/Write Alternate
+	cleared      bool // the operator pressed Clear after the last write
 	termtype     string
 	codepage     ibmterm.Codepage
 	hasGE        bool
@@ -778,6 +752,36 @@ func (d *deviceInfo) Kind() ibmterm.Kind { return ibmterm.Kind3270 }
 // Size returns the rows and columns of the alternate screen.
 func (d *deviceInfo) Size() (rows, cols int) {
 	return d.rows, d.cols
+}
+
+// DefaultSize returns the rows and columns of the default screen.
+func (d *deviceInfo) DefaultSize() (rows, cols int) {
+	return d.defRows, d.defCols
+}
+
+// Model returns the model number (1 to 5) in the terminal type, or 0.
+func (d *deviceInfo) Model() int {
+	return ModelOf(d.termtype)
+}
+
+// newDeviceInfo makes the deviceInfo of the terminal type ttype with the
+// query replies (by QCODE, from the QCODE on; nil if none came). It finds
+// the screen sizes (see resolveSizes). The terminal shows the alternate
+// screen, because the negotiation sent an Erase/Write Alternate.
+func newDeviceInfo(ttype string, replies map[byte][]byte) *deviceInfo {
+	def, alt := resolveSizes(ttype, replies)
+	return &deviceInfo{rows: alt.Rows, cols: alt.Cols,
+		defRows: def.Rows, defCols: def.Cols,
+		curRows: alt.Rows, curCols: alt.Cols,
+		termtype: ttype, replies: replies}
+}
+
+// NewDevInfo makes a DevInfo for the terminal type ttype with no telnet
+// negotiation, for tests and for a connection that was negotiated before.
+// The screen sizes come from the model number in ttype (24x80 if it has
+// none). The DevInfo has no query replies and no code page.
+func NewDevInfo(ttype string) DevInfo {
+	return newDeviceInfo(ttype, nil)
 }
 
 // Color tells if the 3270 shows colors: a 3279, an extended (-E) type, or

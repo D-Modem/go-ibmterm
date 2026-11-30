@@ -23,7 +23,9 @@ graphics and IND$FILE are in `tn3270`.
    It returns a `tn3270.DevInfo`, which is an `ibmterm.Terminal`.
 2. Change `ScreenOpts.AltScreen` to `ScreenOpts.Terminal`. The field is
    necessary. `ShowScreenOpts` returns `ibmterm.ErrNoTerminal` if it is nil.
-   The library always writes to the screen of `Terminal.Size()`.
+   The library writes to the screen of `Terminal.Size()`, or to the
+   default screen when `ScreenOpts.DefaultScreen` is true (see
+   [3270 screen sizes](screen-sizes.md)).
 3. You do not have to set `ScreenOpts.Codepage`. The library uses the code
    page of the Terminal. Set it only to use a different code page.
 4. Change `HandleScreen` and `HandleScreenAlt` to the new `HandleScreen`. Its

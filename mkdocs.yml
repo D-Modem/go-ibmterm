@@ -13,6 +13,7 @@ extra:
 nav:
   - Home: index.md
   - Usage: usage.md
+  - 3270 screen sizes: screen-sizes.md
   - TN5250: tn5250.md
   - Moving from go3270: migration.md
   - Code pages: codepages.md

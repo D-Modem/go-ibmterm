@@ -154,8 +154,19 @@ type Screen []Field
 type ScreenOpts struct {
 	// Terminal is the terminal from the telnet negotiation. It sets the
 	// data stream, the screen size and the default code page. It must not
-	// be nil. Field positions must be in the screen of Terminal.Size().
+	// be nil. Field positions must be in the screen of ScreenSize(opts):
+	// Terminal.Size(), or the default screen size when DefaultScreen is
+	// true.
 	Terminal Terminal
+
+	// DefaultScreen writes to the default screen and not to the
+	// alternate screen. Use it for screens that you made for 24x80 when
+	// the terminal is larger (for example a 3270 model 4, 43x80). On a
+	// 3270 the library sends Erase/Write, on a 5250 Clear Unit. When it
+	// is false, the library writes to the alternate screen (Erase/Write
+	// Alternate or Clear Unit Alternate) if it is larger than the
+	// default screen.
+	DefaultScreen bool
 
 	// Codepage is the code page for the text to and from the client. If
 	// it is nil, the code page of the Terminal applies. If that is also
@@ -168,7 +179,11 @@ type ScreenOpts struct {
 
 	// NoClear will send the data stream to the remote client without
 	// clearing the screen first. Existing data will be overlayed with
-	// the current screen.
+	// the current screen. The library clears the screen all the same
+	// when the screen size must change (DefaultScreen is not the same
+	// as for the last screen) or when the operator pressed the 3270
+	// Clear key: the Clear key erases the screen and can change it to
+	// the default size.
 	NoClear bool
 
 	// CursorRow is the row (0-based) of the cursor after the screen, when
@@ -246,6 +261,36 @@ func ShowScreenOpts(screen Screen,
 		}
 	}
 	return resp, nil
+}
+
+// defaultSizer is a Terminal that knows the size of its default screen.
+type defaultSizer interface {
+	DefaultSize() (rows, cols int)
+}
+
+// ScreenSize returns the number of rows and columns of the screen that
+// ShowScreenOpts writes to with opts: Terminal.Size(), or the default
+// screen size when opts.DefaultScreen is true. The default screen of a
+// terminal that does not tell its size is 24x80, but not larger than
+// Terminal.Size(). It returns 0, 0 if opts.Terminal is nil.
+func ScreenSize(opts ScreenOpts) (rows, cols int) {
+	if opts.Terminal == nil {
+		return 0, 0
+	}
+	rows, cols = opts.Terminal.Size()
+	if !opts.DefaultScreen {
+		return rows, cols
+	}
+	if d, ok := opts.Terminal.(defaultSizer); ok {
+		return d.DefaultSize()
+	}
+	if rows > 24 {
+		rows = 24
+	}
+	if cols > 80 {
+		cols = 80
+	}
+	return rows, cols
 }
 
 // CodepageFor returns the code page for text to and from the client: opts.Codepage,

@@ -90,7 +90,12 @@ type deviceInfo struct {
 	ttype    string
 	codepage ibmterm.Codepage
 	environ  map[string]string
+	curRows  int // the screen of the last clear write; 0 before it
+	curCols  int
 }
+
+// DefaultSize returns 24, 80: the screen of Clear Unit.
+func (d *deviceInfo) DefaultSize() (rows, cols int) { return 24, 80 }
 
 // Kind returns ibmterm.Kind5250.
 func (d *deviceInfo) Kind() ibmterm.Kind { return ibmterm.Kind5250 }

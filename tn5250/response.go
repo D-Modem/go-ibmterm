@@ -116,10 +116,8 @@ func decodeField(b []byte, cp ibmterm.Codepage) string {
 
 // readResponse reads records from the client until one has a key, and
 // returns it with the values of the fields in fm.
-func (d *deviceInfo) readResponse(conn net.Conn, fm fieldmap,
+func (d *deviceInfo) readResponse(conn net.Conn, fm fieldmap, cols int,
 	cp ibmterm.Codepage) (ibmterm.Response, error) {
-
-	_, cols := d.Size()
 	for {
 		rec, err := readRecord(conn)
 		if err != nil {
