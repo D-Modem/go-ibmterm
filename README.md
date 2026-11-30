@@ -11,7 +11,7 @@ Wilson. [bbs](https://github.com/D-Modem/bbs) uses it for its 3270 and 5250
 callers.
 
 - One screen model (`ibmterm`): `ShowScreenOpts()`, `HandleScreen()`, `RunTransactions()` and keys by name
-- `tn3270`: telnet negotiation, screens larger than 24x80, query replies, programmed symbols, vector graphics (Native and, experimental, Advanced), images and IND$FILE
+- `tn3270`: telnet negotiation, the screen sizes of models 1 to 5 and IBM-DYNAMIC, query replies, programmed symbols, vector graphics (Native and, experimental, Advanced), images and IND$FILE
 - `tn5250`: telnet negotiation with NEW-ENVIRON, 24x80 and 27x132 screens, colors and the 5250 keys
 - 31 EBCDIC code pages, detected from the client
 - `cmd/gfxtest` and `cmd/tn5250test`, servers to try the library on an emulator

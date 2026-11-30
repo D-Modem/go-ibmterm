@@ -8,7 +8,7 @@ The library has three packages:
  * `tn3270` does the telnet negotiation of a 3270 and its data stream. Its `NegotiateTelnet()` returns a `tn3270.DevInfo`.
  * `tn5250` does the telnet negotiation of a 5250 and its data stream. Its `NegotiateTelnet()` returns a `tn5250.DevInfo`.
 
-The two `DevInfo` types are `ibmterm.Terminal` values. Give the Terminal to each screen call. Then the same code serves the two terminal types. `Terminal.Size()` gives the screen size: make the screens fit it.
+The two `DevInfo` types are `ibmterm.Terminal` values. Give the Terminal to each screen call. Then the same code serves the two terminal types. `Terminal.Size()` gives the screen size: make the screens fit it. For the 3270 models and the default screen, refer to [3270 screen sizes](screen-sizes.md).
 
 The example folders show quick demonstrations of the library on a 3270:
 

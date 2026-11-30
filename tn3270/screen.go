@@ -23,35 +23,41 @@ func (d *deviceInfo) WriteScreen(conn net.Conn, screen ibmterm.Screen,
 	values map[string]string, opts ibmterm.ScreenOpts) (ibmterm.ReadFunc, error) {
 
 	cp := ibmterm.CodepageFor(opts)
+	rows, cols := ibmterm.ScreenSize(opts)
+	// A plain Write keeps the screen that the terminal shows now. It is
+	// not correct when that screen has a different size, or when the
+	// operator pressed Clear (the screen is empty and can be the default
+	// screen). Then erase the screen.
+	clear := !opts.NoClear || d.cleared || rows != d.curRows || cols != d.curCols
 	fm, err := showScreenInternal(screen, values, opts.CursorRow,
-		opts.CursorCol, conn, !opts.NoClear, d, cp)
+		opts.CursorCol, conn, clear, d, rows, cols, cp)
 	if err != nil {
 		return nil, err
 	}
+	d.curRows, d.curCols, d.cleared = rows, cols, false
 	if opts.NoResponse {
 		return nil, nil
 	}
 	return func() (ibmterm.Response, error) {
-		return readResponse(conn, fm, d, cp)
+		return readResponse(conn, fm, d, cols, cp)
 	}, nil
 }
 
-// showScreenInternal builds the data stream for screen and sends it: an
-// Erase/Write (Erase/Write Alternate unless the screen is 24x80) and the cursor
-// at crow, ccol if clear is true, else a plain Write that keeps modified data
-// tags. It returns the writable fields' buffer addresses mapped to their names,
-// for reading the response.
+// showScreenInternal builds the data stream for screen on a screen of rows
+// and cols and sends it: an Erase/Write (Erase/Write Alternate if the
+// screen is not the default screen of dev) and the cursor at crow, ccol if
+// clear is true, else a plain Write that keeps modified data tags. It
+// returns the writable fields' buffer addresses mapped to their names, for
+// reading the response.
 func showScreenInternal(screen ibmterm.Screen, values map[string]string,
 	crow, ccol int, conn net.Conn, clear bool, dev *deviceInfo,
-	cp ibmterm.Codepage) (fieldmap, error) {
-
-	rows, cols := dev.rows, dev.cols
+	rows, cols int, cp ibmterm.Codepage) (fieldmap, error) {
 
 	var b bytes.Buffer
 	var fm = make(fieldmap) // field buffer positions -> name
 
 	if clear {
-		if !(rows == 24 && cols == 80) {
+		if rows != dev.defRows || cols != dev.defCols {
 			b.WriteByte(0x7e) // Erase/Write Alternate to terminal
 		} else {
 			b.WriteByte(0xf5) // Erase/Write to terminal

@@ -138,13 +138,12 @@ type placed struct {
 	addr int
 }
 
-// buildScreen returns the commands of a Write To Display of the screen,
-// with the Clear Unit (or Clear Unit Alternate) first when clear is true, and
-// the map of its input fields. unlock unlocks the keyboard.
+// buildScreen returns the commands of a Write To Display of the screen on
+// a screen of rows and cols, with the Clear Unit (24x80) or Clear Unit
+// Alternate (27x132) first when clear is true, and the map of its input
+// fields. unlock unlocks the keyboard.
 func (d *deviceInfo) buildScreen(screen ibmterm.Screen, values map[string]string,
-	cp ibmterm.Codepage, clear, unlock bool, crow, ccol int) ([]byte, fieldmap) {
-
-	rows, cols := d.Size()
+	cp ibmterm.Codepage, clear, unlock bool, crow, ccol, rows, cols int) ([]byte, fieldmap) {
 	var b bytes.Buffer
 	if clear {
 		if rows == 24 && cols == 80 {
@@ -238,8 +237,11 @@ func (d *deviceInfo) WriteScreen(conn net.Conn, screen ibmterm.Screen,
 	values map[string]string, opts ibmterm.ScreenOpts) (ibmterm.ReadFunc, error) {
 
 	cp := ibmterm.CodepageFor(opts)
-	data, fm := d.buildScreen(screen, values, cp, !opts.NoClear,
-		!opts.NoResponse, opts.CursorRow, opts.CursorCol)
+	rows, cols := ibmterm.ScreenSize(opts)
+	// a plain Write To Display keeps the screen; not when its size changes
+	clear := !opts.NoClear || (d.curRows != 0 && (rows != d.curRows || cols != d.curCols))
+	data, fm := d.buildScreen(screen, values, cp, clear,
+		!opts.NoResponse, opts.CursorRow, opts.CursorCol, rows, cols)
 	op := byte(opOutputOnly)
 	if !opts.NoResponse {
 		data = append(data, esc, cmdReadMDTFields, 0x00, 0x00)
@@ -250,10 +252,13 @@ func (d *deviceInfo) WriteScreen(conn net.Conn, screen ibmterm.Screen,
 	if _, err := conn.Write(rec); err != nil {
 		return nil, err
 	}
+	if clear {
+		d.curRows, d.curCols = rows, cols
+	}
 	if opts.NoResponse {
 		return nil, nil
 	}
 	return func() (ibmterm.Response, error) {
-		return d.readResponse(conn, fm, cp)
+		return d.readResponse(conn, fm, cols, cp)
 	}, nil
 }

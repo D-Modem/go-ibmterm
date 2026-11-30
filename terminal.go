@@ -54,7 +54,9 @@ type Terminal interface {
 
 	// Size is the number of rows and columns of the screen that
 	// ShowScreenOpts writes to. For a 3270 it is the alternate screen
-	// size, for a 5250 it is 24x80 or 27x132.
+	// size (for example 43x80 on a model 4), for a 5250 it is 24x80 or
+	// 27x132. When ScreenOpts.DefaultScreen is true, ShowScreenOpts
+	// writes to the default screen (see ScreenSize).
 	Size() (rows, cols int)
 
 	// Codepage is the EBCDIC code page of the client. It is nil if the

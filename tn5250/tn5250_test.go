@@ -159,7 +159,7 @@ func TestBuildScreen(t *testing.T) {
 		{Row: 1, Col: 4, Write: true, Name: "name"},
 		{Row: 1, Col: 15},
 	}
-	got, fm := d.(*deviceInfo).buildScreen(scr, nil, ibmterm.Codepage037(), true, true, 1, 5)
+	got, fm := d.(*deviceInfo).buildScreen(scr, nil, ibmterm.Codepage037(), true, true, 1, 5, 24, 80)
 	want := []byte{esc, cmdClearUnit, esc, cmdWriteToDisplay, 0x00, cc2Unlock,
 		ordSBA, 1, 1, 0x22, 0xc8, 0x89, // "Hi"
 		ordSBA, 2, 5, ordSF, 0x48, 0x00, 0x20, 0x00, 10,
@@ -173,7 +173,7 @@ func TestBuildScreen(t *testing.T) {
 	}
 
 	wide, _ := NewDevInfo("IBM-3477-FC", nil)
-	got, _ = wide.(*deviceInfo).buildScreen(nil, nil, ibmterm.Codepage037(), true, false, 0, 0)
+	got, _ = wide.(*deviceInfo).buildScreen(nil, nil, ibmterm.Codepage037(), true, false, 0, 0, 27, 132)
 	if !bytes.HasPrefix(got, []byte{esc, cmdClearUnitAlternate, 0x00}) {
 		t.Errorf("27x132 starts %x, want Clear Unit Alternate", got)
 	}

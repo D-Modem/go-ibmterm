@@ -139,6 +139,14 @@ ImagePictures is Object Picture structured fields, for WriteStructuredFields, th
 
 Unlike ImagePicture, each bitmap is cropped to its pels that are on, and a picture too large for one segment (64K) is split into several, each in its own structured field, a bitmap into bands of rows if need be.
 
+### ModelOf
+
+```go
+func ModelOf(ttype string) int
+```
+
+ModelOf returns the model number (1 to 5) in the terminal type ttype, for example 4 for "IBM-3278-4-E". It returns 0 if ttype has no model number from 1 to 5, for example for "IBM-DYNAMIC".
+
 ### ReadRecord
 
 ```go
@@ -334,6 +342,16 @@ Error gives the DDM verb and the error code in words.
 type DevInfo interface {
 	ibmterm.Terminal
 
+	// DefaultSize is the number of rows and columns of the default
+	// screen: from the Implicit Partition query reply, else 24x80 (12x40
+	// or 12x80 on a model 1). It is never larger than Size.
+	DefaultSize() (rows, cols int)
+
+	// Model is the model number (1 to 5) in the terminal type, for
+	// example 4 for IBM-3278-4-E. It is 0 for IBM-DYNAMIC and for a
+	// terminal type with no model number.
+	Model() int
+
 	// SupportsGE returns true if the client indicated it supports graphic
 	// escape to code page 310.
 	SupportsGE() bool
@@ -366,7 +384,7 @@ type DevInfo interface {
 
 DevInfo is a connected 3270. It is an ibmterm.Terminal, with the features that only a 3270 has.
 
-A 3270 has a default screen of 24 rows and 80 columns, and an alternate screen that can be larger. Terminal.Size is the alternate screen size, and WriteScreen always writes to the alternate screen (with Erase/Write Alternate, or Erase/Write on a 24x80 screen).
+A 3270 has a default screen (24x80 on models 2 to 5) and an alternate screen that can be larger (see ModelSizes). Terminal.Size is the alternate screen size, and DefaultSize is the default screen size. WriteScreen writes to the alternate screen with Erase/Write Alternate, or to the default screen with Erase/Write when ibmterm.ScreenOpts.DefaultScreen is true.
 
 #### NegotiateTelnet
 
@@ -375,6 +393,14 @@ func NegotiateTelnet(conn net.Conn) (DevInfo, error)
 ```
 
 NegotiateTelnet will negotiate the options necessary for tn3270 on a new telnet connection, conn.
+
+#### NewDevInfo
+
+```go
+func NewDevInfo(ttype string) DevInfo
+```
+
+NewDevInfo makes a DevInfo for the terminal type ttype with no telnet negotiation, for tests and for a connection that was negotiated before. The screen sizes come from the model number in ttype (24x80 if it has none). The DevInfo has no query replies and no code page.
 
 ### IndFile
 
@@ -493,6 +519,24 @@ type PictureOptions struct {
 ```
 
 PictureOptions are ImagePictures' options.
+
+### ScreenSize
+
+```go
+type ScreenSize struct {
+	Rows, Cols int
+}
+```
+
+ScreenSize is the number of rows and columns of a 3270 screen.
+
+#### ModelSizes
+
+```go
+func ModelSizes(ttype string) (def, alt ScreenSize, ok bool)
+```
+
+ModelSizes returns the default and the alternate screen sizes of the terminal type ttype, from its model number. ok is false if ttype has no model number from 1 to 5.
 
 ### Symbol
 
