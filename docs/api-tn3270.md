@@ -82,6 +82,12 @@ var ErrNo3270 = errors.New("couldn't negotiate telnet options for tn3270")
 ErrNo3270 indicates that the telnet client did not respond properly to the options negotiation that are expected for a tn3270 client.
 
 ```go
+var ErrRecordTooLong = errors.New("tn3270: record too long")
+```
+
+ErrRecordTooLong is the error when the client sends more than maxRecord bytes before the end of a record.
+
+```go
 var ErrTelnetError = errors.New("telnet or 3270 protocol error")
 ```
 
