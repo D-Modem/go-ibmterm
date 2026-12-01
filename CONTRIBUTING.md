@@ -7,7 +7,7 @@ Write all technical documentation in ASD-STE100 Simplified Technical English. Fo
 
 ## The contributor agreement
 
-go3270 is offered under the AGPL-3.0 and, by the D-Modem Authors, under
+go-ibmterm is offered under the AGPL-3.0 and, by the D-Modem Authors, under
 commercial licenses ([COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md)); its
 code from upstream also stays under the MIT License.  For contributions
 to be part of all of them, and to be sendable upstream, each one comes
