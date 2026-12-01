@@ -504,18 +504,18 @@ func getCodepageID(buf []byte) (int, bool) {
 	// ALT flag = graphic escape supported
 	hasGE := buf[2]&(1<<7) == 1<<7
 
-	// Descriptor length
+	// Descriptor length. A descriptor holds at least the local ID byte and
+	// the 2-byte CPID, so a shorter length is not valid.
 	dl := int(buf[10])
+	if dl < 3 {
+		return 0, false
+	}
 
 	// There may be more than one descriptors, and we need to find local ID 0,
 	// and possibly local ID 1 (the alternate codepage).
 	var primaryCPID, altCPID int
 	pos := 11 // first descriptor
-	for {
-		if len(buf) < pos+dl {
-			// No more descriptors
-			break
-		}
+	for pos+dl <= len(buf) {
 
 		// CPID of this descriptor. No matter how long the descriptor is, the
 		// code page will be 2-byte big endian integer in the last two bytes.

@@ -62,6 +62,14 @@ const (
 // maxSub is the largest subnegotiation that the reader keeps.
 const maxSub = 4096
 
+// maxRecord is the longest record that readRecord accepts. The GDS header
+// gives the record length in 2 bytes, so no 5250 record is longer.
+const maxRecord = 0xffff
+
+// ErrRecordTooLong is the error when the client sends more than maxRecord
+// bytes before the end of a record.
+var ErrRecordTooLong = errors.New("tn5250: record too long")
+
 // readEvent reads the next event from conn. It reads one byte at a time,
 // so that nothing stays in a buffer between calls.
 func readEvent(conn net.Conn) (event, error) {
@@ -78,56 +86,58 @@ func readEvent(conn net.Conn) (event, error) {
 		}
 	}
 
-	b, err := next()
-	if err != nil {
-		return event{}, err
-	}
-	if b != tnIAC {
-		return event{kind: evData, data: b}, nil
-	}
-	c, err := next()
-	if err != nil {
-		return event{}, err
-	}
-	switch c {
-	case tnIAC:
-		return event{kind: evData, data: tnIAC}, nil
-	case tnEOR:
-		return event{kind: evEOR}, nil
-	case tnWILL, tnWONT, tnDO, tnDONT:
-		o, err := next()
+	// Other commands (NOP, GA, and others) have no effect here, so the
+	// loop reads on.
+	for {
+		b, err := next()
 		if err != nil {
 			return event{}, err
 		}
-		return event{kind: evOption, cmd: c, opt: o}, nil
-	case tnSB:
-		o, err := next()
+		if b != tnIAC {
+			return event{kind: evData, data: b}, nil
+		}
+		c, err := next()
 		if err != nil {
 			return event{}, err
 		}
-		var p []byte
-		for {
-			x, err := next()
+		switch c {
+		case tnIAC:
+			return event{kind: evData, data: tnIAC}, nil
+		case tnEOR:
+			return event{kind: evEOR}, nil
+		case tnWILL, tnWONT, tnDO, tnDONT:
+			o, err := next()
 			if err != nil {
 				return event{}, err
 			}
-			if x == tnIAC {
-				y, err := next()
+			return event{kind: evOption, cmd: c, opt: o}, nil
+		case tnSB:
+			o, err := next()
+			if err != nil {
+				return event{}, err
+			}
+			var p []byte
+			for {
+				x, err := next()
 				if err != nil {
 					return event{}, err
 				}
-				if y == tnSE {
-					return event{kind: evSub, opt: o, params: p}, nil
+				if x == tnIAC {
+					y, err := next()
+					if err != nil {
+						return event{}, err
+					}
+					if y == tnSE {
+						return event{kind: evSub, opt: o, params: p}, nil
+					}
+					x = y // IAC IAC is one 0xFF
 				}
-				x = y // IAC IAC is one 0xFF
-			}
-			if len(p) < maxSub {
-				p = append(p, x)
+				if len(p) < maxSub {
+					p = append(p, x)
+				}
 			}
 		}
 	}
-	// Other commands (NOP, GA, and others) have no effect here.
-	return readEvent(conn)
 }
 
 // escape doubles each 0xFF (IAC) in b.
@@ -154,6 +164,9 @@ func readRecord(conn net.Conn) ([]byte, error) {
 		}
 		switch ev.kind {
 		case evData:
+			if len(rec) >= maxRecord {
+				return nil, ErrRecordTooLong
+			}
 			rec = append(rec, ev.data)
 		case evEOR:
 			return rec, nil

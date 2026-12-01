@@ -152,6 +152,7 @@ func readFields(c net.Conn, fm fieldmap, cols int,
 	var fieldpos int
 	var fieldval bytes.Buffer
 	var values = make(map[string]string)
+	var total int
 
 	// consume bytes until we get 0xffef
 	for {
@@ -159,6 +160,12 @@ func readFields(c net.Conn, fm fieldmap, cols int,
 		b, _, eor, err := telnetRead(c, true)
 		if err != nil {
 			return nil, err
+		}
+
+		// Stop when the client sends more than any screen can hold.
+		total++
+		if total > maxRecord {
+			return nil, ErrRecordTooLong
 		}
 
 		// Check for end of data stream (0xffef)
