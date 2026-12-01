@@ -23,6 +23,12 @@ var ErrNo5250 = errors.New("tn5250: the client does not do TN5250")
 ErrNo5250 is the error when the client does not agree to the telnet options of TN5250 (TERMINAL-TYPE, END-OF-RECORD and BINARY).
 
 ```go
+var ErrRecordTooLong = errors.New("tn5250: record too long")
+```
+
+ErrRecordTooLong is the error when the client sends more than maxRecord bytes before the end of a record.
+
+```go
 var ErrUnknownTerminal = errors.New("tn5250: not a 5250 terminal type")
 ```
 

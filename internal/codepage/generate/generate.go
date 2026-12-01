@@ -203,12 +203,12 @@ func parseUcmLine(s string) (int, int, error) {
 	}
 
 	// Convert hex strings to integers
-	valU, err := strconv.ParseInt(matchU[1], 16, 64)
+	valU, err := strconv.ParseInt(matchU[1], 16, 32)
 	if err != nil {
 		return 0, 0, err
 	}
 
-	valX, err := strconv.ParseInt(matchX[1], 16, 64)
+	valX, err := strconv.ParseInt(matchX[1], 16, 32)
 	if err != nil {
 		return 0, 0, err
 	}
