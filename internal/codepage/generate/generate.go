@@ -17,7 +17,7 @@ import (
 	"strings"
 )
 
-// Tool to generate codepage implementation files for go3270 using the
+// Tool to generate codepage implementation files for go-ibmterm using the
 // Unicode icu-data UCM format files.
 
 // main writes the Go source of the code page named by -n, from the UCM file
