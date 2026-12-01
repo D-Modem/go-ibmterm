@@ -164,6 +164,10 @@ var (
 // maxRecord is the most we read of one inbound record.
 const maxRecord = 70 * 1024
 
+// ErrRecordTooLong is the error when the client sends more than maxRecord
+// bytes before the end of a record.
+var ErrRecordTooLong = errors.New("tn3270: record too long")
+
 // ReadRecord reads one inbound 3270 record: the bytes up to IAC EOR, IAC
 // IAC undone, other telnet commands dropped, waiting up to timeout.
 func ReadRecord(conn net.Conn, timeout time.Duration) ([]byte, error) {
