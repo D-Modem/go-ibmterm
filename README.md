@@ -1,5 +1,7 @@
 # go-ibmterm
 
+[![part of D-Modem suite](https://raw.githubusercontent.com/D-Modem/brand/main/badges/d-modem-suite.svg)](https://github.com/D-Modem)
+
 A Go library to write servers for IBM block-mode terminals: TN3270 and
 TN5250. A program builds a screen from fields once. The library sends it as a
 3270 or a 5250 data stream, and reads back the key and the values that the
