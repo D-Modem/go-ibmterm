@@ -11,7 +11,7 @@ session setting is Host Graphics: Vector Graphics, with Native or Advanced.
 
 **Caution:** The Advanced protocol comes from a study of the PCOMM 5.9 DLLs.
 Nobody has tried it on a live session yet. A server cannot yet tell if a
-client is set to Advanced mode. Thus the library does not try to find out.
+client is set to Advanced mode. Thus the library does not try to find the mode.
 The server uses Advanced mode only when its operator tells it to (for
 example, `gfxtest -advanced`).
 
